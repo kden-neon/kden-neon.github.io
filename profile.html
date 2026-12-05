@@ -114,14 +114,27 @@
                 <div class="profile-email" id="profile-email"></div>
                 <div class="profile-role" id="profile-role"></div>
 
-                <label>Имя (ник)</label>
-                <input type="text" id="profile-name" class="field" placeholder="Как вас зовут?">
-                <div class="info" id="profile-info"></div>
-
                 <div class="profile-role" id="verify-status"></div>
                 <button class="btn btn-outline hidden" id="verify-btn">Отправить подтверждение на почту</button>
 
+                <label>Имя (ник)</label>
+                <input type="text" id="profile-name" class="field" placeholder="Как вас зовут?">
+                <label>Дата рождения</label>
+                <input type="date" id="profile-birth" class="field">
+                <div class="info" id="profile-info"></div>
+
                 <button class="btn" id="save-profile">Сохранить</button>
+
+                <div class="divider"><span>Настройки аккаунта</span></div>
+
+                <div class="profile-role">Почта</div>
+                <div class="profile-email" id="settings-email" style="font-size: 0.95rem; margin-bottom: 16px;"></div>
+
+                <label>Новый пароль (мин. 6 символов)</label>
+                <input type="password" id="new-pass" class="field" placeholder="Новый пароль">
+                <div class="info" id="pass-info"></div>
+                <button class="btn" id="change-pass-btn">Сменить пароль</button>
+
                 <button class="btn btn-outline" id="logout">Выйти</button>
             </div>
         </div>
@@ -131,7 +144,7 @@
     <script type="module">
         // ====== ЗАПОЛНИТЬ ПОСЛЕ СОЗДАНИЯ ПРОЕКТА FIREBASE ======
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, sendEmailVerification, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider, sendEmailVerification, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         const firebaseConfig = {
@@ -302,12 +315,14 @@
                 authPanel.classList.add('hidden');
                 profilePanel.classList.remove('hidden');
                 document.getElementById('profile-email').textContent = user.email;
+                document.getElementById('settings-email').textContent = user.email;
                 document.getElementById('avatar-letter').textContent = (user.displayName || user.email || '?')[0].toUpperCase();
                 updateEmailBadge(user);
-                // Загрузить имя из Firestore
+                // Загрузить данные из Firestore
                 const snap = await getDoc(doc(db, 'users', user.uid));
                 if (snap.exists()) {
                     document.getElementById('profile-name').value = snap.data().name || '';
+                    document.getElementById('profile-birth').value = snap.data().birth || '';
                 }
             } else {
                 profilePanel.classList.add('hidden');
@@ -319,15 +334,40 @@
             const user = auth.currentUser;
             if (!user) return;
             const name = document.getElementById('profile-name').value.trim();
+            const birth = document.getElementById('profile-birth').value;
             const info = document.getElementById('profile-info');
             try {
                 await updateProfile(user, { displayName: name });
-                await setDoc(doc(db, 'users', user.uid), { name, email: user.email }, { merge: true });
+                await setDoc(doc(db, 'users', user.uid), { name, birth, email: user.email }, { merge: true });
                 document.getElementById('avatar-letter').textContent = (name || '?')[0].toUpperCase();
                 info.textContent = 'Сохранено!';
                 setTimeout(() => info.textContent = '', 2000);
             } catch (err) {
                 info.textContent = 'Ошибка: ' + err.message;
+            }
+        });
+
+        // Смена пароля
+        document.getElementById('change-pass-btn').addEventListener('click', async () => {
+            const user = auth.currentUser;
+            const passInfo = document.getElementById('pass-info');
+            const newPass = document.getElementById('new-pass').value;
+            if (!user) return;
+            if (newPass.length < 6) { passInfo.textContent = 'Пароль минимум 6 символов'; return; }
+            try {
+                // Для аккаунтов, созданных по email, нужно переаутентифицироваться
+                if (user.providerData.some(p => p.providerId === 'password')) {
+                    const currentPass = prompt('Введите текущий пароль для подтверждения:');
+                    if (!currentPass) return;
+                    const cred = EmailAuthProvider.credential(user.email, currentPass);
+                    await reauthenticateWithCredential(user, cred);
+                }
+                await updatePassword(user, newPass);
+                passInfo.textContent = 'Пароль изменён!';
+                document.getElementById('new-pass').value = '';
+                setTimeout(() => passInfo.textContent = '', 3000);
+            } catch (err) {
+                passInfo.textContent = 'Ошибка: ' + err.message;
             }
         });
 
