@@ -1,0 +1,112 @@
+rules_version = '2';
+
+// Правила Firestore для проекта KDen Neon.
+// Скопируйте содержимое (без этой шапки) в Firebase Console → Firestore Database → Rules → Publish.
+//
+// Главные принципы:
+//  - читать всё может кто угодно только у опубликованных модов;
+//  - писать в моды, баны, жалобы и очередь может только админ (роль в users/{uid}.role == 'admin');
+//  - роль нельзя выдать себе самому;
+//  - пользователь видит только свой профиль, свой бан и свои заявки.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+
+    // ---------- Профили ----------
+    match /users/{uid} {
+      // Свой профиль — можно; чужой — только админу
+      allow get: if isSelf(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      // Создать можно только свой профиль и без поля role (нельзя стать админом самому)
+      allow create: if isSelf(uid) && !('role' in request.resource.data);
+
+      // Обновлять свой профиль можно, но менять role — нельзя
+      allow update: if (isSelf(uid)
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']))
+          || isAdmin();
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Опубликованные моды ----------
+    match /mods/{id} {
+      allow read: if true;
+      // Публикация и правка — только через модерацию (админ)
+      allow create, update: if isAdmin();
+      // Удалить может админ или сам автор
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.get('authorId', '') == request.auth.uid);
+    }
+
+    // ---------- Заявки на модерацию ----------
+    match /mod_queue/{id} {
+      // Пользователь создаёт заявку только от своего имени и только со статусом pending
+      allow create: if signedIn()
+        && request.resource.data.get('authorId', '') == request.auth.uid
+        && request.resource.data.get('status', '') == 'pending';
+
+      // Свои заявки — автору, все — админу
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.get('authorId', '') == request.auth.uid);
+
+      // Одобрять/отклонять может только админ.
+      // Автор может лишь удалить свою заявку (status = deleted), но не одобрить её.
+      allow update: if isAdmin()
+        || (signedIn()
+            && resource.data.get('authorId', '') == request.auth.uid
+            && request.resource.data.get('authorId', '') == resource.data.get('authorId', '')
+            && request.resource.data.get('status', '') in ['pending', 'deleted']);
+
+      allow delete: if isAdmin()
+        || (signedIn() && resource.data.get('authorId', '') == request.auth.uid);
+    }
+
+    // ---------- Баны ----------
+    match /bans/{uid} {
+      // Свой бан видит сам пользователь (чтобы показать причину), весь список — админ
+      allow get: if isSelf(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---------- Уведомления ----------
+    match /notifications/{id} {
+      // Создавать уведомления может любой вошедший (нужно для ответов на жалобы),
+      // читать и отмечать прочитанным — только получатель.
+      allow create: if signedIn();
+      allow read: if signedIn() && resource.data.get('uid', '') == request.auth.uid;
+      allow update: if signedIn() && resource.data.get('uid', '') == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Жалобы ----------
+    match /reports/{id} {
+      // Пожаловаться может любой вошедший, но только от своего имени и со статусом open
+      allow create: if signedIn()
+        && request.resource.data.get('reportedBy', '') == request.auth.uid
+        && request.resource.data.get('status', '') == 'open';
+      // Читать и разбирать жалобы может только админ
+      allow read, update, delete: if isAdmin();
+    }
+
+    // Всё остальное закрыто
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -475,14 +475,14 @@
                         : (st === 'deleted' ? 'Удалён модератором' : 'На проверке'));
                     const date = m.createdAt ? new Date(m.createdAt).toLocaleString('ru-RU') : '';
                     const reasonBlock = (st === 'rejected' || st === 'deleted') && (m.rejectReason || m.reason)
-                        ? '<div class="q-meta" style="color:#ffb4b4;">Причина: ' + (m.rejectReason || m.reason) + '</div>'
+                        ? '<div class="q-meta" style="color:#ffb4b4;">Причина: ' + escHtml(m.rejectReason || m.reason) + '</div>'
                         : '';
                     const row = document.createElement('div');
                     row.className = 'queue-item';
                     row.innerHTML =
-                        '<div class="q-title">' + m.title + ' <span class="status-pill ' + stCls + '">' + stTxt + '</span></div>' +
-                        '<div class="q-meta">' + (m.version ? 'v' + m.version : '') + ' · ' + (m.target || '') + (date ? ' · ' + date : '') + '</div>' +
-                        '<div class="q-meta">' + (m.desc || '') + '</div>' +
+                        '<div class="q-title">' + escHtml(m.title) + ' <span class="status-pill ' + stCls + '">' + stTxt + '</span></div>' +
+                        '<div class="q-meta">' + (m.version ? 'v' + escHtml(m.version) : '') + ' · ' + escHtml(m.target || '') + (date ? ' · ' + date : '') + '</div>' +
+                        '<div class="q-meta">' + escHtml(m.desc || '') + '</div>' +
                         reasonBlock +
                         '<div class="q-btns"><button class="btn btn-sm btn-outline" onclick="window.__deleteMyMod(\'' + m.id + '\')">🗑 Удалить</button></div>';
                     list.appendChild(row);
@@ -553,18 +553,19 @@
                 const isOwner = currentUser && (m.authorId === currentUser.uid);
                 const notOwner = currentUser && !isOwner;
                 const authorLine = isAdmin
-                    ? '<div class="mod-author">Автор: ' + authorName + (email ? ' (' + email + ')' : '') + '</div>'
-                    : '<div class="mod-author">Автор: ' + authorName + '</div>';
-                return '<div class="mod-card" data-author-uid="' + (m.authorId || '') + '">' +
+                    ? '<div class="mod-author">Автор: ' + escHtml(authorName) + (email ? ' (' + escHtml(email) + ')' : '') + '</div>'
+                    : '<div class="mod-author">Автор: ' + escHtml(authorName) + '</div>';
+                const safeUrl = /^https?:\/\//i.test(m.fileUrl || '') ? escHtml(m.fileUrl) : '';
+                return '<div class="mod-card" data-author-uid="' + escHtml(m.authorId || '') + '">' +
                     '<div style="flex:1">' +
-                    '<div class="mod-title">' + m.title + '</div>' +
-                    '<div class="mod-meta">' + (m.version ? 'v' + m.version : '') + '</div>' +
-                    '<div class="mod-desc">' + m.desc + '</div>' +
+                    '<div class="mod-title">' + escHtml(m.title) + '</div>' +
+                    '<div class="mod-meta">' + (m.version ? 'v' + escHtml(m.version) : '') + '</div>' +
+                    '<div class="mod-desc">' + escHtml(m.desc) + '</div>' +
                     authorLine +
                     '</div>' +
                     '<div class="mod-actions">' +
-                    (m.fileUrl ? '<a class="btn btn-sm" href="' + m.fileUrl + '" target="_blank" rel="noopener" download>⬇ Скачать</a>' : '') +
-                    (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\',\'' + (email || '') + '\')">⛔ В бан</button>' : '') +
+                    (safeUrl ? '<a class="btn btn-sm" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" download>⬇ Скачать</a>' : '') +
+                    (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\')">⛔ В бан</button>' : '') +
                     (isOwner || isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delOwnerMod(\'' + m.id + '\',\'' + (m.authorId || '') + '\')">🗑 Удалить</button>' : '') +
                     (notOwner ? '<button class="btn btn-sm btn-outline" onclick="window.__report(\'' + m.id + '\')">🚩 Пожаловаться</button>' : '') +
                     '</div>' +
@@ -597,10 +598,10 @@
                 });
                 mods.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-                // Подгружаем актуальные ник и email авторов из коллекции users
+                // Актуальные ник и email авторов — только админу (приватность профилей)
                 let emailMap = {};
                 let nameMap = {};
-                if (currentUser) {
+                if (isAdmin) {
                     const uids = mods.map(function (m) { return m.authorId; }).filter(Boolean);
                     const uniq = [];
                     uids.forEach(function (u) { if (uniq.indexOf(u) === -1) uniq.push(u); });
@@ -696,10 +697,17 @@
                         loadMods();
                     } catch (e) { alert('Ошибка: ' + e.message); }
                 };
-                window.__banByMod = async function (uid, email) {
+                window.__banByMod = async function (uid) {
                     const reason = await askReason('Бан пользователя', 'Причина бана:');
                     if (reason === null) return;
                     try {
+                        let email = emailCache[uid] || '';
+                        if (!email) {
+                            try {
+                                const us = await getDoc(doc(db, 'users', uid));
+                                if (us.exists()) email = us.data().email || '';
+                            } catch (e) {}
+                        }
                         await setDoc(doc(db, 'bans', uid), {
                             email: email,
                             reason: reason,
@@ -821,17 +829,19 @@
             const u = umap[uid] || {};
             const name = u.name || '';
             const email = u.email || '';
-            if (name && email) return name + ' (' + email + ')';
-            return name || email || uid;
+            let label;
+            if (name && email) label = name + ' (' + email + ')';
+            else label = name || email || uid;
+            return escHtml(label);
         }
 
         function buildReportRow(r, umap) {
             const row = document.createElement('div');
             row.className = 'report-item';
             row.innerHTML =
-                '<div class="q-title">🚩 Мод: ' + (r.modTitle || '—') + '</div>' +
+                '<div class="q-title">🚩 Мод: ' + escHtml(r.modTitle || '—') + '</div>' +
                 '<div class="q-meta">Пожаловался: ' + userLabel(r.reportedBy, umap) + '</div>' +
-                '<div class="q-meta">Причина: ' + (r.reason || '—') + '</div>' +
+                '<div class="q-meta">Причина: ' + escHtml(r.reason || '—') + '</div>' +
                 '<div class="q-meta">Автор мода: ' + userLabel(r.authorId, umap) + '</div>' +
                 '<div class="q-btns">' +
                 '<button class="btn btn-sm" onclick="window.__reportResolve(\'' + r.id + '\')">✓ Подтвердить и ответить</button>' +
@@ -923,8 +933,8 @@
                     const row = document.createElement('div');
                     row.className = 'queue-item';
                     row.innerHTML =
-                        '<div class="q-title">' + (b.email || id) + '</div>' +
-                        '<div class="q-meta">Причина: ' + (b.reason || '—') + '</div>' +
+                        '<div class="q-title">' + escHtml(b.email || id) + '</div>' +
+                        '<div class="q-meta">Причина: ' + escHtml(b.reason || '—') + '</div>' +
                         '<div class="q-meta">Дата: ' + (b.bannedAt ? new Date(b.bannedAt).toLocaleString() : '—') + '</div>' +
                         '<div class="q-btns"><button class="btn btn-sm btn-outline" onclick="window.__unban(\'' + id + '\')">✓ Снять бан</button></div>';
                     list.appendChild(row);
@@ -968,15 +978,16 @@
                 items.forEach(function (m) {
                     const id = m.id;
                     const authorName = nameMap[m.authorId] || m.authorName || '—';
+                    const safeFile = /^https?:\/\//i.test(m.fileUrl || '') ? escHtml(m.fileUrl) : '';
                     const row = document.createElement('div');
                     row.className = 'queue-item';
                     row.innerHTML =
-                        '<div class="q-title">' + m.title + '</div>' +
-                        '<div class="q-meta">Автор: ' + authorName + ' (' + (m.authorEmail || '?') + ')</div>' +
-                        '<div class="q-meta">' + (m.version ? 'v' + m.version : '') + ' · ' + (m.target || '') + '</div>' +
-                        '<div class="q-meta">' + (m.desc || '') + '</div>' +
+                        '<div class="q-title">' + escHtml(m.title) + '</div>' +
+                        '<div class="q-meta">Автор: ' + escHtml(authorName) + ' (' + escHtml(m.authorEmail || '?') + ')</div>' +
+                        '<div class="q-meta">' + (m.version ? 'v' + escHtml(m.version) : '') + ' · ' + escHtml(m.target || '') + '</div>' +
+                        '<div class="q-meta">' + escHtml(m.desc || '') + '</div>' +
                         '<div class="q-btns">' +
-                        (m.fileUrl ? '<a class="btn btn-sm" href="' + m.fileUrl + '" target="_blank" rel="noopener">⬇ Скачать файл</a>' : '<span class="q-meta">Нет ссылки</span>') +
+                        (safeFile ? '<a class="btn btn-sm" href="' + safeFile + '" target="_blank" rel="noopener noreferrer">⬇ Скачать файл</a>' : '<span class="q-meta">Нет ссылки</span>') +
                         '<button class="btn btn-sm" onclick="window.__approve(\'' + id + '\')">✓ Одобрить</button>' +
                         '<button class="btn btn-sm btn-outline" onclick="window.__reject(\'' + id + '\')">✕ Отклонить</button>' +
                         '</div>';
