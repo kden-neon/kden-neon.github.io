@@ -106,6 +106,13 @@ service cloud.firestore {
       allow read, update, delete: if isAdmin();
     }
 
+    // ---------- Настройки сайта (цены, статусы, ссылки) ----------
+    match /siteConfig/{id} {
+      // Читают все посетители — иначе цены и статусы не подтянутся
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
     // ---------- Обращения в поддержку ----------
     match /support/{id} {
       // Форму могут отправлять и гости (например, если не получается войти),
