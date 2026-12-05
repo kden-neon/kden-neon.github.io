@@ -64,6 +64,17 @@
             cursor: pointer;
         }
         .auth-links a:hover { text-decoration: underline; }
+        textarea {
+            width: 100%; padding: 12px 14px; border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.12); background: rgba(9,10,15,0.6);
+            color: #e7ecf3; font-size: 1rem; outline: none;
+            min-height: 110px; resize: vertical; font-family: inherit; box-sizing: border-box;
+        }
+        textarea:focus { border-color: rgba(0,229,255,0.5); }
+        .support-block { margin-top: 4px; }
+        .support-ticket { background: rgba(9,10,15,0.5); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; font-size: 0.9rem; color: #d1d7e0; }
+        .support-ticket .st-head { color: #e7ecf3; font-weight: 700; margin-bottom: 4px; }
+        .support-ticket .st-meta { color: #8892a0; font-size: 0.82rem; margin-bottom: 6px; }
         .field { display: block; width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: rgba(9,10,15,0.6); color: #e7ecf3; font-size: 1rem; outline: none; margin-top: 4px; }
         .avatar { width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(135deg,#00e5ff,#a855f7); display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 700; color: #08121a; margin: 0 auto 16px; }
         .profile-email { text-align: center; color: #e7ecf3; font-size: 1.1rem; margin-bottom: 4px; }
@@ -127,9 +138,6 @@
                 <div class="auth-links login-only">
                     <a id="forgot-password">Забыли пароль?</a>
                 </div>
-                <div class="auth-links">
-                    <a href="mailto:kapdenprog1@gmail.com?subject=%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%BA%D0%B0%20KDen%20Neon">✉ Связаться с поддержкой</a>
-                </div>
 
                 <div class="toggle" id="auth-toggle">Нет аккаунта? <a id="auth-toggle-link">Регистрация</a></div>
             </div>
@@ -161,9 +169,43 @@
 
                 <button class="btn btn-outline" id="logout">Выйти</button>
 
-                <div class="auth-links">
-                    <a href="mailto:kapdenprog1@gmail.com?subject=%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%BA%D0%B0%20KDen%20Neon">✉ Связаться с поддержкой</a>
+                <!-- Заявки в поддержку (только админ) -->
+                <div id="support-admin" class="hidden">
+                    <div class="divider"><span>Заявки в поддержку</span></div>
+                    <div id="support-list"></div>
                 </div>
+            </div>
+
+            <!-- Поддержка -->
+            <div class="support-block">
+                <div class="divider"><span>Поддержка</span></div>
+                <div class="auth-links">
+                    <a id="support-open">✉ Написать в поддержку</a>
+                </div>
+
+                <form id="support-form" class="hidden" novalidate autocomplete="off">
+                    <label for="sup-name">Ваше имя</label>
+                    <input type="text" id="sup-name" placeholder="Как к вам обращаться" autocomplete="off">
+
+                    <label for="sup-email">Email для ответа</label>
+                    <input type="email" id="sup-email" placeholder="you@example.com" autocomplete="off">
+
+                    <label for="sup-subject">Тема</label>
+                    <input type="text" id="sup-subject" placeholder="Например: не работает вход" autocomplete="off">
+
+                    <label for="sup-message">Сообщение</label>
+                    <textarea id="sup-message" placeholder="Опишите проблему или вопрос"></textarea>
+
+                    <div class="err" id="sup-err"></div>
+                    <div class="info" id="sup-info"></div>
+
+                    <button type="submit" class="btn" id="sup-submit">Отправить</button>
+                    <button type="button" class="btn btn-outline" id="sup-cancel">Отмена</button>
+
+                    <div class="auth-links">
+                        <a href="mailto:kapdenprog1@gmail.com?subject=%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%BA%D0%B0%20KDen%20Neon">или напишите на kapdenprog1@gmail.com</a>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -173,7 +215,7 @@
         // ====== ЗАПОЛНИТЬ ПОСЛЕ СОЗДАНИЯ ПРОЕКТА FIREBASE ======
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, sendEmailVerification, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-        import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, addDoc, getDocs, updateDoc, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyDQkTw_z4Cw-C9gYAKKe2OFS3tJ70o1M2Q",
@@ -200,6 +242,8 @@
         const toggleLink = document.getElementById('auth-toggle-link');
 
         let isRegister = false;
+        let isAdminProfile = false;
+        let supportCache = {};
 
         toggleLink.addEventListener('click', () => {
             isRegister = !isRegister;
@@ -416,12 +460,17 @@
                 if (snap.exists()) {
                     document.getElementById('profile-name').value = snap.data().name || '';
                     document.getElementById('profile-birth').value = snap.data().birth || '';
+                    isAdminProfile = snap.data().role === 'admin';
                 } else {
                     // Создаём документ пользователя при первом входе (Google и др.)
                     const name = user.displayName || user.email || '';
                     await setDoc(doc(db, 'users', user.uid), { name, email: user.email, createdAt: new Date().toISOString() }, { merge: true });
                     document.getElementById('profile-name').value = name;
+                    isAdminProfile = false;
                 }
+                // Заявки в поддержку видны только админу
+                document.getElementById('support-admin').classList.toggle('hidden', !isAdminProfile);
+                if (isAdminProfile) loadSupportTickets();
             } finally {
                 loadingPanel.classList.add('hidden');
                 profilePanel.classList.remove('hidden');
@@ -433,6 +482,123 @@
             }
         }
 
+        // ---------- Поддержка ----------
+        function escHtmlProfile(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function toggleSupportForm(show) {
+            const form = document.getElementById('support-form');
+            const openLink = document.getElementById('support-open');
+            form.classList.toggle('hidden', !show);
+            openLink.parentElement.classList.toggle('hidden', show);
+            if (show) {
+                const u = auth.currentUser;
+                const nm = document.getElementById('sup-name');
+                const em = document.getElementById('sup-email');
+                if (u && !nm.value) nm.value = u.displayName || '';
+                if (u && !em.value) em.value = u.email || '';
+                document.getElementById('sup-message').focus({ preventScroll: true });
+            }
+        }
+
+        document.getElementById('support-open').addEventListener('click', () => toggleSupportForm(true));
+        document.getElementById('sup-cancel').addEventListener('click', () => {
+            toggleSupportForm(false);
+            document.getElementById('sup-err').textContent = '';
+            document.getElementById('sup-info').textContent = '';
+        });
+
+        document.getElementById('support-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const err = document.getElementById('sup-err');
+            const info = document.getElementById('sup-info');
+            err.textContent = '';
+            info.textContent = '';
+            const name = document.getElementById('sup-name').value.trim();
+            const email = document.getElementById('sup-email').value.trim();
+            const subject = document.getElementById('sup-subject').value.trim();
+            const message = document.getElementById('sup-message').value.trim();
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                err.textContent = 'Укажите корректный email для ответа';
+                return;
+            }
+            if (!message || message.length < 5) {
+                err.textContent = 'Опишите вопрос подробнее';
+                return;
+            }
+            const btn = document.getElementById('sup-submit');
+            btn.disabled = true;
+            info.textContent = 'Отправляем…';
+            try {
+                await addDoc(collection(db, 'support'), {
+                    name: name || 'Аноним',
+                    email: email,
+                    subject: subject || 'Без темы',
+                    message: message.slice(0, 3000),
+                    status: 'open',
+                    createdAt: Date.now(),
+                    uid: auth.currentUser ? auth.currentUser.uid : ''
+                });
+                info.textContent = 'Сообщение отправлено! Ответим на ' + email + '.';
+                document.getElementById('sup-message').value = '';
+                document.getElementById('sup-subject').value = '';
+                setTimeout(() => { toggleSupportForm(false); info.textContent = ''; }, 3000);
+            } catch (e2) {
+                info.textContent = '';
+                err.textContent = 'Не удалось отправить: ' + e2.message;
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        async function loadSupportTickets() {
+            const list = document.getElementById('support-list');
+            if (!list || !isAdminProfile) return;
+            list.innerHTML = '<p class="profile-role">Загрузка…</p>';
+            try {
+                const q = query(collection(db, 'support'), where('status', '==', 'open'));
+                const snap = await getDocs(q);
+                if (snap.empty) { list.innerHTML = '<p class="profile-role">Заявок нет.</p>'; return; }
+                supportCache = {};
+                const items = [];
+                snap.forEach(function (d) { const t = d.data(); t.id = d.id; supportCache[d.id] = t; items.push(t); });
+                items.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+                list.innerHTML = items.map(function (t) {
+                    const date = t.createdAt ? new Date(t.createdAt).toLocaleString('ru-RU') : '';
+                    return '<div class="support-ticket">' +
+                        '<div class="st-head">' + escHtmlProfile(t.subject || 'Без темы') + '</div>' +
+                        '<div class="st-meta">' + escHtmlProfile(t.name || 'Аноним') + ' · ' + escHtmlProfile(t.email || '') + (date ? ' · ' + date : '') + '</div>' +
+                        '<div>' + escHtmlProfile(t.message || '') + '</div>' +
+                        '<div class="auth-links" style="justify-content:flex-start;">' +
+                        '<a onclick="window.__supportReply(\'' + t.id + '\')">Ответить</a>' +
+                        '<a onclick="window.__supportClose(\'' + t.id + '\')">Закрыть</a>' +
+                        '</div>' +
+                        '</div>';
+                }).join('');
+            } catch (e) {
+                list.innerHTML = '<p class="profile-role">Ошибка: ' + escHtmlProfile(e.message) + '</p>';
+            }
+        }
+
+        window.__supportReply = function (id) {
+            const t = supportCache[id];
+            if (!t) return;
+            const subj = 'Re: ' + (t.subject || 'Обращение в поддержку');
+            const body = '\n\n---\n' + (t.name || '') + ' (' + (t.email || '') + ') писал(а):\n' + (t.message || '');
+            location.href = 'mailto:' + (t.email || '') + '?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body);
+        };
+
+        window.__supportClose = async function (id) {
+            try {
+                await updateDoc(doc(db, 'support', id), { status: 'closed', closedAt: Date.now() });
+                loadSupportTickets();
+            } catch (e) {
+                alert('Ошибка: ' + e.message);
+            }
+        };
+
         onAuthStateChanged(auth, async (user) => {
             if (user) {
                 await loadProfile(user);
@@ -441,6 +607,8 @@
                 loadingPanel.classList.add('hidden');
                 profilePanel.classList.add('hidden');
                 authPanel.classList.remove('hidden');
+                isAdminProfile = false;
+                document.getElementById('support-admin').classList.add('hidden');
             }
         });
 
