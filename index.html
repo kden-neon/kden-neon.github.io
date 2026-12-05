@@ -1402,9 +1402,11 @@
                     msg.className = 'admin-msg err';
                     return;
                 }
-                await updateDoc(doc(db, 'users', snap.docs[0].id), isPro
-                    ? { pro: true, proSince: Date.now() }
-                    : { pro: false, proSince: null });
+                await setDoc(doc(db, 'users', snap.docs[0].id, 'proApps', 'cursor-buddy'), {
+                    active: !!isPro,
+                    since: isPro ? Date.now() : null,
+                    source: 'manual'
+                }, { merge: true });
                 msg.textContent = (isPro ? 'Pro выдан: ' : 'Pro снят: ') + email;
                 msg.className = 'admin-msg ok';
             } catch (e) {
@@ -1554,7 +1556,7 @@
                 actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
             }
             if (item.proPage) {
-                actions += '<a class="card-btn pro" href="' + item.proPage + '?v=9" onclick="event.stopPropagation()">💳 Pro — ' + item.proPrice + ' ₽</a>';
+                actions += '<a class="card-btn pro" href="' + item.proPage + '?v=10" onclick="event.stopPropagation()">💳 Pro — ' + item.proPrice + ' ₽</a>';
             }
 
             return '<div class="app-card status-' + item.status + '" data-name="' + item.name + '" ' + clickable + '>' +
@@ -1768,7 +1770,7 @@
             if (item.proPage) {
                 const a = document.createElement('a');
                 a.className = 'download-btn secondary';
-                a.href = item.proPage + '?v=9';
+                a.href = item.proPage + '?v=10';
                 a.textContent = '💳 Pro — ' + item.proPrice + ' ₽';
                 btns.appendChild(a);
             }

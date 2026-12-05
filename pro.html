@@ -8,7 +8,7 @@
     // GitHub Pages кеширует HTML на 10 минут — принудительно обновляем страницу
     (function () {
         try {
-            var VERSION = '9';
+            var VERSION = '10';
             var u = new URL(location.href);
             if (u.searchParams.get('v') === VERSION) return;
             if (sessionStorage.getItem('pro_ver') === VERSION) return;
@@ -212,7 +212,7 @@
         <div class="divider"><span>После оплаты</span></div>
         <p class="muted">
             Pro привязывается к аккаунту, под которым вы вошли, — отдельно ничего указывать не нужно.
-            Проверить статус можно в профиле: там появится «⭐ Pro активен».
+            После оплаты Pro включится в самой программе «Курсор компаньон» на этом аккаунте.
             Обычно включаем в течение часа, если дольше — сообщите нам.
         </p>
 
@@ -222,7 +222,7 @@
             Оплата проходит на стороне ЮKassa. Чек приходит на указанную при оплате почту.
             Если что-то пошло не так — вернём деньги.
         </p>
-        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 9</p>
+        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 10</p>
     </div>
 </div>
 
@@ -376,7 +376,7 @@
         const field = form.querySelector('[name="customerNumber"]');
         if (!field) return;
         const user = auth.currentUser;
-        const value = user ? ('Pro uid=' + user.uid) : 'Курсор компаньон Pro';
+        const value = user ? ('Pro app=cursor-buddy uid=' + user.uid) : 'Курсор компаньон Pro';
         field.value = value;
         field.setAttribute('value', value);
     }

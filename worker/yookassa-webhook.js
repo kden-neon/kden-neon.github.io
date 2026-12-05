@@ -74,8 +74,8 @@ export default {
                 return new Response('user not found', { status: 200 });
             }
 
-            await setPro(token, doc.name, true);
-            console.log('Pro выдан:', doc.name);
+            await setProApp(token, env, doc.name.split('/').pop(), getAppId(payment), true);
+            console.log('Pro выдан:', doc.name, 'приложение:', getAppId(payment));
             await addNotification(token, env, doc, email);
             await markPaymentProcessed(token, env, paymentId, 'ok', email || uid);
 
@@ -146,10 +146,10 @@ async function processPaymentIfNeeded(token, env, payment) {
         return;
     }
 
-    await setPro(token, doc.name, true);
+    await setProApp(token, env, doc.name.split('/').pop(), getAppId(payment), true);
     await addNotification(token, env, doc, email);
     await markPaymentProcessed(token, env, id, 'ok', email || uid);
-    console.log('Pro выдан по платежу', id, 'для', email || uid);
+    console.log('Pro выдан по платежу', id, 'для', email || uid, 'приложение:', getAppId(payment));
 }
 
 async function isPaymentProcessed(token, env, id) {
@@ -311,16 +311,23 @@ async function findUserByEmail(token, env, email) {
     return row ? row.document : null;
 }
 
-async function setPro(token, docName, isPro) {
-    const url = 'https://firestore.googleapis.com/v1/' + docName +
-        '?updateMask.fieldPaths=pro&updateMask.fieldPaths=proSince';
+const DEFAULT_APP_ID = 'cursor-buddy';
+
+// Приложение берётся из описания платежа: "app=cursor-buddy"
+function getAppId(payment) {
+    const match = String(payment.description || '').match(/app=([a-z0-9-]+)/);
+    return match ? match[1] : DEFAULT_APP_ID;
+}
+
+async function setProApp(token, env, uid, appId, isPro) {
+    const url = 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT_ID +
+        '/databases/(default)/documents/users/' + uid + '/proApps/' + encodeURIComponent(appId);
     const fields = {
-        pro: { booleanValue: !!isPro }
+        active: { booleanValue: !!isPro }
     };
     if (isPro) {
-        fields.proSince = { integerValue: String(Date.now()) };
-    } else {
-        fields.proSince = { nullValue: null };
+        fields.since = { integerValue: String(Date.now()) };
+        fields.source = { stringValue: 'yookassa' };
     }
     const res = await fetch(url, {
         method: 'PATCH',

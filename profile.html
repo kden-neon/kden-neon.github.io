@@ -147,7 +147,6 @@
                 <div class="avatar" id="avatar-letter">?</div>
                 <div class="profile-email" id="profile-email"></div>
                 <div class="profile-role" id="profile-role"></div>
-                <div class="profile-role" id="pro-status"></div>
 
                 <div class="profile-role" id="verify-status"></div>
                 <button class="btn btn-outline hidden" id="verify-btn">Отправить подтверждение на почту</button>
@@ -462,14 +461,12 @@
                     document.getElementById('profile-name').value = snap.data().name || '';
                     document.getElementById('profile-birth').value = snap.data().birth || '';
                     isAdminProfile = snap.data().role === 'admin';
-                    document.getElementById('pro-status').textContent = snap.data().pro ? '⭐ Pro активен' : '';
                 } else {
                     // Создаём документ пользователя при первом входе (Google и др.)
                     const name = user.displayName || user.email || '';
                     await setDoc(doc(db, 'users', user.uid), { name, email: user.email, createdAt: new Date().toISOString() }, { merge: true });
                     document.getElementById('profile-name').value = name;
                     isAdminProfile = false;
-                    document.getElementById('pro-status').textContent = '';
                 }
                 // Заявки в поддержку и выдача Pro видны только админу
                 document.getElementById('support-admin').classList.toggle('hidden', !isAdminProfile);
