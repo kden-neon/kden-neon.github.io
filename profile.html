@@ -330,7 +330,10 @@
                     document.getElementById('profile-name').value = snap.data().name || '';
                     document.getElementById('profile-birth').value = snap.data().birth || '';
                 } else {
-                    document.getElementById('profile-name').value = user.displayName || '';
+                    // Создаём документ пользователя при первом входе (Google и др.)
+                    const name = user.displayName || user.email || '';
+                    await setDoc(doc(db, 'users', user.uid), { name, email: user.email, createdAt: new Date().toISOString() }, { merge: true });
+                    document.getElementById('profile-name').value = name;
                 }
             } finally {
                 loadingPanel.classList.add('hidden');
