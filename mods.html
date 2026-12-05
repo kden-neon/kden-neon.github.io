@@ -450,10 +450,29 @@
                     rows.push(m);
                 });
                 rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                // Какие из одобренных модов реально живы в публикации
+                const pubKeys = {};
+                try {
+                    const pubSnap = await getDocs(query(collection(db, 'mods'), where('authorId', '==', currentUser.uid)));
+                    pubSnap.forEach(function (d) {
+                        const pm = d.data();
+                        if (pm.fileUrl) pubKeys['u:' + pm.fileUrl] = true;
+                        if (pm.title) pubKeys['t:' + pm.title] = true;
+                    });
+                } catch (e) {}
+
                 rows.forEach(function (m) {
-                    const st = m.status || 'pending';
-                    const stCls = st === 'approved' ? 'st-approved' : (st === 'rejected' ? 'st-rejected' : 'st-pending');
-                    const stTxt = st === 'approved' ? 'Одобрен и опубликован' : (st === 'rejected' ? 'Отклонён' : 'На проверке');
+                    let st = m.status || 'pending';
+                    // Был одобрен, но опубликованного мода больше нет — значит его удалили
+                    if (st === 'approved') {
+                        const alive = (m.fileUrl && pubKeys['u:' + m.fileUrl]) || (m.title && pubKeys['t:' + m.title]);
+                        if (!alive) st = 'deleted';
+                    }
+                    const stCls = st === 'approved' ? 'st-approved' : (st === 'rejected' || st === 'deleted' ? 'st-rejected' : 'st-pending');
+                    const stTxt = st === 'approved' ? 'Одобрен и опубликован'
+                        : (st === 'rejected' ? 'Отклонён'
+                        : (st === 'deleted' ? 'Удалён модератором' : 'На проверке'));
                     const date = m.createdAt ? new Date(m.createdAt).toLocaleString('ru-RU') : '';
                     const reasonBlock = (st === 'rejected' || st === 'deleted') && (m.rejectReason || m.reason)
                         ? '<div class="q-meta" style="color:#ffb4b4;">Причина: ' + (m.rejectReason || m.reason) + '</div>'
@@ -611,9 +630,35 @@
                         if (!confirm('Удалить этот мод?')) return;
                     }
                     try {
+                        // Данные мода — чтобы отметить его заявку удалённой и уведомить автора
+                        let mm = null;
+                        try {
+                            const msnap = await getDoc(doc(db, 'mods', id));
+                            if (msnap.exists()) mm = msnap.data();
+                        } catch (e) {}
                         await deleteDoc(doc(db, 'mods', id));
                         if (reason && authorId) {
-                            await notifyUser(authorId, 'delete', 'Ваш мод был удалён модератором. Причина: ' + reason);
+                            // Помечаем заявку в очереди как удалённую модератором
+                            try {
+                                const qs = await getDocs(query(collection(db, 'mod_queue'), where('authorId', '==', authorId)));
+                                const updates = [];
+                                qs.forEach(function (d) {
+                                    const r = d.data();
+                                    if (r.status !== 'approved') return;
+                                    const sameFile = mm && mm.fileUrl && r.fileUrl === mm.fileUrl;
+                                    const sameTitle = mm && mm.title && r.title === mm.title;
+                                    if (sameFile || sameTitle) {
+                                        updates.push(updateDoc(doc(db, 'mod_queue', d.id), {
+                                            status: 'deleted',
+                                            reason: reason,
+                                            deletedAt: Date.now(),
+                                            deletedBy: currentUser ? currentUser.uid : ''
+                                        }));
+                                    }
+                                });
+                                await Promise.all(updates);
+                            } catch (e) { console.warn('Не удалось обновить заявку:', e); }
+                            await notifyUser(authorId, 'delete', 'Ваш мод «' + (mm && mm.title ? mm.title : '') + '» удалён модератором. Причина: ' + reason, mm ? mm.title : '');
                         }
                         loadMods();
                     } catch (e) {

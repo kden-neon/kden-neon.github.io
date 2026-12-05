@@ -164,8 +164,8 @@ const APPS = [
         video: "assets/videos/morze-promo.mp4",
         apk: "assets/apk/morze/Морзе-0.6.0-release.apk",
         apkSize: "11 МБ",
-        ruStore: "",
-        status: "queue",
+        ruStore: "https://www.rustore.ru/catalog/app/com.kdenstudiomeasurement.adsboost",
+        status: "active",
         proPrice: null
     },
     {
