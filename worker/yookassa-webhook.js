@@ -60,14 +60,99 @@ export default {
             await setPro(token, doc.name, true);
             console.log('Pro выдан:', doc.name);
             await addNotification(token, env, doc, email);
+            await markPaymentProcessed(token, env, paymentId, 'ok', email);
 
             return new Response('ok', { status: 200 });
         } catch (e) {
             console.log('ОШИБКА:', e && e.message);
             return new Response('error: ' + e.message, { status: 500 });
         }
+    },
+
+    // Резервная проверка по расписанию (Cron Trigger): не зависит от HTTP-уведомлений
+    async scheduled(event, env, ctx) {
+        ctx.waitUntil(processRecentPayments(env));
     }
 };
+
+// Проверяет успешные платежи за последние сутки и выдаёт Pro тем, кому ещё не выдали
+async function processRecentPayments(env) {
+    try {
+        const token = await getAccessToken(env);
+        const auth = btoa(env.YOOKASSA_SHOP_ID + ':' + env.YOOKASSA_SECRET_KEY);
+        const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+        const url = 'https://api.yookassa.ru/v3/payments?status=succeeded&limit=100&created_at_gte=' +
+            encodeURIComponent(since);
+        const res = await fetch(url, { headers: { Authorization: 'Basic ' + auth } });
+        if (!res.ok) {
+            console.log('Не удалось получить платежи:', res.status);
+            return;
+        }
+        const data = await res.json();
+        const items = data.items || [];
+        console.log('Проверка платежей:', items.length);
+        for (const payment of items) {
+            await processPaymentIfNeeded(token, env, payment);
+        }
+    } catch (e) {
+        console.log('ОШИБКА планировщика:', e && e.message);
+    }
+}
+
+async function processPaymentIfNeeded(token, env, payment) {
+    const id = payment.id;
+    if (!id) return;
+    if (await isPaymentProcessed(token, env, id)) return;
+
+    const email = getEmail(payment);
+    if (!email) {
+        console.log('Платёж', id, 'без email');
+        await markPaymentProcessed(token, env, id, 'no-email', '');
+        return;
+    }
+
+    const doc = await findUserByEmail(token, env, email);
+    if (!doc) {
+        console.log('Пользователь не найден:', email);
+        await markPaymentProcessed(token, env, id, 'no-user', email);
+        return;
+    }
+
+    await setPro(token, doc.name, true);
+    await addNotification(token, env, doc, email);
+    await markPaymentProcessed(token, env, id, 'ok', email);
+    console.log('Pro выдан по платежу', id, 'для', email);
+}
+
+async function isPaymentProcessed(token, env, id) {
+    const url = 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT_ID +
+        '/databases/(default)/documents/paymentLog/' + encodeURIComponent(id);
+    const res = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+    return res.ok;
+}
+
+async function markPaymentProcessed(token, env, id, status, email) {
+    try {
+        const url = 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT_ID +
+            '/databases/(default)/documents/paymentLog/' + encodeURIComponent(id);
+        await fetch(url, {
+            method: 'PATCH',
+            headers: {
+                Authorization: 'Bearer ' + token,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                fields: {
+                    status: { stringValue: status },
+                    email: { stringValue: email || '' },
+                    createdAt: { integerValue: String(Date.now()) }
+                }
+            })
+        });
+    } catch (e) {
+        console.log('Не удалось записать paymentLog:', e && e.message);
+    }
+}
 
 async function fetchPayment(env, id) {
     const auth = btoa(env.YOOKASSA_SHOP_ID + ':' + env.YOOKASSA_SECRET_KEY);
