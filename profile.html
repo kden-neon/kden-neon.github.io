@@ -48,6 +48,22 @@
         .err { color: #ff6b6b; font-size: 0.9rem; margin-top: 10px; text-align: center; min-height: 1.2em; }
         .info { color: #34d399; font-size: 0.9rem; text-align: center; min-height: 1.2em; margin-top: 10px; }
         .hidden { display: none; }
+        .auth-links {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px 16px;
+            margin-top: 12px;
+            font-size: 0.9rem;
+        }
+        .auth-links.hidden { display: none; }
+        .auth-links a {
+            color: #38bdf8;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .auth-links a:hover { text-decoration: underline; }
         .field { display: block; width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.12); background: rgba(9,10,15,0.6); color: #e7ecf3; font-size: 1rem; outline: none; margin-top: 4px; }
         .avatar { width: 80px; height: 80px; border-radius: 50%; background: linear-gradient(135deg,#00e5ff,#a855f7); display: flex; align-items: center; justify-content: center; font-size: 2rem; font-weight: 700; color: #08121a; margin: 0 auto 16px; }
         .profile-email { text-align: center; color: #e7ecf3; font-size: 1.1rem; margin-bottom: 4px; }
@@ -107,6 +123,14 @@
                     <div class="info" id="auth-info"></div>
                     <button type="submit" class="btn" id="auth-submit">Войти</button>
                 </form>
+
+                <div class="auth-links login-only">
+                    <a id="forgot-password">Забыли пароль?</a>
+                </div>
+                <div class="auth-links">
+                    <a href="mailto:kapdenprog1@gmail.com?subject=%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%BA%D0%B0%20KDen%20Neon">✉ Связаться с поддержкой</a>
+                </div>
+
                 <div class="toggle" id="auth-toggle">Нет аккаунта? <a id="auth-toggle-link">Регистрация</a></div>
             </div>
 
@@ -136,6 +160,10 @@
                 <div class="btn btn-outline" id="reset-pass-btn" style="cursor:pointer;">Сбросить пароль по почте</div>
 
                 <button class="btn btn-outline" id="logout">Выйти</button>
+
+                <div class="auth-links">
+                    <a href="mailto:kapdenprog1@gmail.com?subject=%D0%9F%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%BA%D0%B0%20KDen%20Neon">✉ Связаться с поддержкой</a>
+                </div>
             </div>
         </div>
     </div>
@@ -182,6 +210,8 @@
             // Показать/скрыть поля регистрации
             const regOnly = document.querySelectorAll('.reg-only');
             regOnly.forEach(el => el.classList.toggle('hidden', !isRegister));
+            // «Забыли пароль?» — только на форме входа
+            document.querySelectorAll('.login-only').forEach(el => el.classList.toggle('hidden', isRegister));
             // Сброс ошибок
             authErr.textContent = '';
             authInfo.textContent = '';
@@ -195,6 +225,38 @@
                 await signInWithPopup(auth, provider);
             } catch (err) {
                 authErr.textContent = err.code === 'auth/popup-closed-by-user' ? 'Окно закрыто' : 'Ошибка Google: ' + err.message;
+            }
+        });
+
+        // Восстановление пароля
+        document.getElementById('forgot-password').addEventListener('click', async () => {
+            authErr.textContent = '';
+            authInfo.textContent = '';
+            const email = document.getElementById('email').value.trim();
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                authErr.textContent = 'Введите email, на который зарегистрирован аккаунт';
+                document.getElementById('email').focus();
+                return;
+            }
+            const link = document.getElementById('forgot-password');
+            link.style.pointerEvents = 'none';
+            link.style.opacity = '0.6';
+            authInfo.textContent = 'Отправляем письмо…';
+            try {
+                await sendPasswordResetEmail(auth, email);
+                authInfo.textContent = 'Письмо отправлено на ' + email + '. Проверьте «Спам», если не видно.';
+            } catch (err) {
+                if (err.code === 'auth/user-not-found') {
+                    authInfo.textContent = 'Если такой аккаунт существует, письмо отправлено на ' + email;
+                } else {
+                    authInfo.textContent = '';
+                    authErr.textContent = 'Не удалось отправить письмо: ' + err.message;
+                }
+            } finally {
+                setTimeout(() => {
+                    link.style.pointerEvents = '';
+                    link.style.opacity = '';
+                }, 8000);
             }
         });
 
