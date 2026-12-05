@@ -70,31 +70,33 @@
     <div class="container">
         <a href="index.html" class="back">← На главную</a>
         <div class="card">
+            <div id="loading-panel" style="text-align:center; padding:28px; color:#8892a0;">Загрузка…</div>
+
             <!-- Вход/Регистрация -->
-            <div id="auth-panel">
+            <div id="auth-panel" class="hidden">
                 <h1 id="auth-title">Вход</h1>
                 <!-- Кнопка входа через Google -->
                 <button class="btn btn-google" id="google-btn">Продолжить с Google</button>
                 <div class="divider"><span>или</span></div>
 
-                <form id="auth-form" novalidate>
+                <form id="auth-form" novalidate autocomplete="off">
                     <label for="email">Email</label>
-                    <input type="email" id="email" placeholder="you@example.com" required>
+                    <input type="email" id="email" placeholder="you@example.com" autocomplete="off" required>
 
                     <!-- Поля только для регистрации -->
                     <div class="reg-only hidden">
                         <label for="reg-name">Имя (ник)</label>
-                        <input type="text" id="reg-name" placeholder="Как вас зовут?">
+                        <input type="text" id="reg-name" placeholder="Как вас зовут?" autocomplete="off">
                         <label for="reg-birth">Дата рождения</label>
-                        <input type="date" id="reg-birth">
+                        <input type="date" id="reg-birth" autocomplete="off">
                     </div>
 
                     <label for="password">Пароль</label>
-                    <input type="password" id="password" placeholder="Минимум 6 символов" required>
+                    <input type="password" id="password" placeholder="Минимум 6 символов" autocomplete="new-password" required>
 
                     <div class="reg-only hidden">
                         <label for="password2">Повторите пароль</label>
-                        <input type="password" id="password2" placeholder="Введите пароль ещё раз">
+                        <input type="password" id="password2" placeholder="Введите пароль ещё раз" autocomplete="new-password">
                         <label class="checkbox">
                             <input type="checkbox" id="agree">
                             Я принимаю <a href="terms.html" target="_blank">условия использования</a> и <a href="privacy.html" target="_blank">политику конфиденциальности</a>
@@ -118,9 +120,9 @@
                 <button class="btn btn-outline hidden" id="verify-btn">Отправить подтверждение на почту</button>
 
                 <label>Имя (ник)</label>
-                <input type="text" id="profile-name" class="field" placeholder="Как вас зовут?">
+                <input type="text" id="profile-name" class="field" autocomplete="off">
                 <label>Дата рождения</label>
-                <input type="date" id="profile-birth" class="field">
+                <input type="date" id="profile-birth" class="field" autocomplete="off">
                 <div class="info" id="profile-info"></div>
 
                 <button class="btn" id="save-profile">Сохранить</button>
@@ -159,6 +161,7 @@
         const auth = getAuth(app);
         const db = getFirestore(app);
 
+        const loadingPanel = document.getElementById('loading-panel');
         const authPanel = document.getElementById('auth-panel');
         const profilePanel = document.getElementById('profile-panel');
         const authTitle = document.getElementById('auth-title');
@@ -308,10 +311,15 @@
             }
         });
 
-        onAuthStateChanged(auth, async (user) => {
-            if (user) {
-                authPanel.classList.add('hidden');
-                profilePanel.classList.remove('hidden');
+        async function loadProfile(user) {
+            // Показываем заглушку, пока данные не готовы
+            authPanel.classList.add('hidden');
+            profilePanel.classList.add('hidden');
+            loadingPanel.classList.remove('hidden');
+
+            try {
+                // Свежий статус подтверждения почты
+                await user.reload();
                 document.getElementById('profile-email').textContent = user.email;
                 document.getElementById('settings-email').textContent = user.email;
                 document.getElementById('avatar-letter').textContent = (user.displayName || user.email || '?')[0].toUpperCase();
@@ -321,8 +329,26 @@
                 if (snap.exists()) {
                     document.getElementById('profile-name').value = snap.data().name || '';
                     document.getElementById('profile-birth').value = snap.data().birth || '';
+                } else {
+                    document.getElementById('profile-name').value = user.displayName || '';
                 }
+            } finally {
+                loadingPanel.classList.add('hidden');
+                profilePanel.classList.remove('hidden');
+                // Периодически обновлять статус подтверждения почты
+                clearInterval(window.__verifyTimer);
+                window.__verifyTimer = setInterval(async () => {
+                    try { await auth.currentUser.reload(); updateEmailBadge(auth.currentUser); } catch (e) {}
+                }, 10000);
+            }
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+            if (user) {
+                await loadProfile(user);
             } else {
+                clearInterval(window.__verifyTimer);
+                loadingPanel.classList.add('hidden');
                 profilePanel.classList.add('hidden');
                 authPanel.classList.remove('hidden');
             }
@@ -361,7 +387,10 @@
             }
         });
 
-        document.getElementById('logout').addEventListener('click', () => signOut(auth));
+        document.getElementById('logout').addEventListener('click', () => {
+            clearInterval(window.__verifyTimer);
+            signOut(auth);
+        });
     </script>
 </body>
 </html>
