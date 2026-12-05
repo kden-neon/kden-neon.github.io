@@ -109,6 +109,11 @@
         .st-approved { background: rgba(52,211,153,0.15); color: #34d399; }
         .st-rejected { background: rgba(255,107,107,0.15); color: #ff6b6b; }
         .banned-badge { background: rgba(255,80,80,0.2); color: #ff8f8f; }
+        .notif-item { background: rgba(22,28,36,0.6); border:1px solid rgba(255,255,255,0.06); border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:0.9rem; color:#d1d7e0; }
+        .notif-item.unread { border-left:3px solid #00e5ff; }
+        .notif-time { color:#66707f; font-size:0.78rem; }
+        .badge-danger { background: rgba(255,80,80,0.2); color:#ff8f8f; }
+        .report-item { background: rgba(22,28,36,0.6); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:0.9rem; }
     </style>
 </head>
 <body>
@@ -121,11 +126,21 @@
             <div class="user-bar">
                 <span id="auth-status">Загрузка…</span>
                 <div>
+                    <button class="btn-link" id="notif-btn" style="display:none;">🔔 <span id="notif-count" style="background:red;color:#fff;border-radius:50%;padding:0 6px;font-size:0.75rem;display:none;">0</span></button>
                     <button class="btn-link" id="add-mod-btn" style="display:none;">＋ Добавить мод</button>
                     <button class="btn-link" id="my-mods-btn" style="display:none;">📦 Мои моды</button>
                     <button class="btn-link" id="admin-panel-btn" style="display:none;">⚙ Модерация</button>
                     <button class="btn-link" id="login-link" style="display:none;">Войти</button>
                 </div>
+            </div>
+
+            <!-- Панель уведомлений -->
+            <div id="notif-panel" class="hidden" style="display:none;background:rgba(9,10,15,0.6);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:14px;margin-bottom:18px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                    <span style="color:#e7ecf3;font-weight:600;">Уведомления</span>
+                    <button class="btn-link" id="notif-close">✕</button>
+                </div>
+                <div id="notif-list"></div>
             </div>
 
             <!-- Сообщение о бане -->
@@ -195,8 +210,25 @@
                 <div class="info" id="ban-info"></div>
                 <button class="btn" id="ban-btn" style="background:linear-gradient(90deg,#ff6b6b,#a855f7);">Забанить</button>
 
+                <h1 style="font-size:1.2rem; margin-top:24px;">🚩 Жалобы на моды</h1>
+                <div id="reports-list"></div>
+
                 <h1 style="font-size:1.2rem; margin-top:24px;">🛑 Забаненные пользователи</h1>
                 <div id="banned-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модалка ввода причины -->
+    <div id="reason-overlay" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.7);display:none;align-items:center;justify-content:center;z-index:1000;">
+        <div style="background:rgba(22,28,36,0.95);border:1px solid rgba(255,255,255,0.12);border-radius:16px;padding:24px;max-width:420px;width:92%;">
+            <h1 style="font-size:1.2rem;color:#e7ecf3;margin-bottom:8px;" id="reason-title">Причина</h1>
+            <label>Причина (увидят модераторы)</label>
+            <textarea id="reason-text" style="min-height:70px;" placeholder="Опишите причину..."></textarea>
+            <div class="err" id="reason-err" style="margin-top:8px;"></div>
+            <div style="display:flex;gap:10px;margin-top:16px;">
+                <button class="btn" id="reason-ok" style="margin-top:0;">Подтвердить</button>
+                <button class="btn btn-outline" id="reason-cancel" style="margin-top:0;">Отмена</button>
             </div>
         </div>
     </div>
@@ -238,13 +270,96 @@
             modTarget: document.getElementById('mod-target'),
             queueList: document.getElementById('queue-list'),
             myModsList: document.getElementById('my-mods-list'),
-            bannedList: document.getElementById('banned-list')
+            bannedList: document.getElementById('banned-list'),
+            reportsList: document.getElementById('reports-list'),
+            notifBtn: document.getElementById('notif-btn'),
+            notifCount: document.getElementById('notif-count'),
+            notifPanel: document.getElementById('notif-panel'),
+            notifList: document.getElementById('notif-list'),
+            notifClose: document.getElementById('notif-close')
         };
 
         let currentUser = null;
         let isAdmin = false;
         let bannedInfo = null;
         let currentTarget = 'all';
+
+        // --- Универсальное окно причины (возвращает Promise: строка или null) ---
+        function askReason(title, placeholder) {
+            return new Promise(function (resolve) {
+                const overlay = document.getElementById('reason-overlay');
+                const text = document.getElementById('reason-text');
+                const err = document.getElementById('reason-err');
+                document.getElementById('reason-title').textContent = title || 'Причина';
+                text.placeholder = placeholder || 'Опишите причину...';
+                text.value = '';
+                err.textContent = '';
+                overlay.style.display = 'flex';
+
+                function cleanup() { overlay.style.display = 'none'; document.getElementById('reason-ok').removeEventListener('click', onOk); document.getElementById('reason-cancel').removeEventListener('click', onCancel); }
+                function onOk() {
+                    const val = text.value.trim();
+                    if (!val) { err.textContent = 'Укажите причину'; return; }
+                    cleanup();
+                    resolve(val);
+                }
+                function onCancel() { cleanup(); resolve(null); }
+                document.getElementById('reason-ok').addEventListener('click', onOk);
+                document.getElementById('reason-cancel').addEventListener('click', onCancel);
+            });
+        }
+
+        // --- Уведомление пользователю (в коллекции notifications по uid) ---
+        async function notifyUser(uid, type, text, modTitle) {
+            try {
+                await addDoc(collection(db, 'notifications'), {
+                    uid: uid,
+                    type: type,               // approve | reject | ban | unban
+                    text: text,
+                    modTitle: modTitle || '',
+                    read: false,
+                    createdAt: Date.now()
+                });
+            } catch (e) {}
+        }
+
+        async function loadNotifications() {
+            const unreadIds = [];
+            if (!currentUser) return unreadIds;
+            try {
+                const q = query(collection(db, 'notifications'), where('uid', '==', currentUser.uid));
+                const snap = await getDocs(q);
+                const list = [];
+                snap.forEach(function (d) { const n = d.data(); n.id = d.id; if (!n.read) unreadIds.push(d.id); list.push(n); });
+                if (unreadIds.length > 0) { els.notifCount.textContent = unreadIds.length; els.notifCount.style.display = 'inline'; }
+                else { els.notifCount.style.display = 'none'; }
+                list.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+                els.notifList.innerHTML = list.length
+                    ? list.map(function (n) {
+                        const cls = n.read ? '' : ' unread';
+                        const time = n.createdAt ? new Date(n.createdAt).toLocaleString() : '';
+                        return '<div class="notif-item' + cls + '">' + n.text +
+                            '<div class="notif-time">' + time + '</div></div>';
+                    }).join('')
+                    : '<p class="empty" style="padding:8px 0;">Уведомлений нет</p>';
+            } catch (e) {}
+            return unreadIds;
+        }
+
+        els.notifBtn.addEventListener('click', async () => {
+            if (els.notifPanel.style.display === 'block') {
+                els.notifPanel.style.display = 'none';
+                return;
+            }
+            els.notifPanel.style.display = 'block';
+            // Отметить как прочитанные сразу после загрузки
+            const unreadIds = await loadNotifications();
+            if (currentUser && unreadIds.length) {
+                await Promise.all(unreadIds.map(function (id) { return updateDoc(doc(db, 'notifications', id), { read: true }); }));
+                els.notifCount.style.display = 'none';
+            }
+        });
+        els.notifClose.addEventListener('click', () => { els.notifPanel.style.display = 'none'; });
 
         function renderTargets() {
             PC_TARGETS.forEach(function (t) {
@@ -294,7 +409,10 @@
 
         onAuthStateChanged(auth, async (user) => {
             currentUser = user;
+            loadMods(); // перерендер с актуальным пользователем/правами
             if (user) {
+                els.notifBtn.style.display = 'inline';
+                loadNotifications();
                 bannedInfo = await checkBan(user.uid);
                 applyBanUI();
                 els.authStatus.textContent = 'Вы вошли как: ' + (user.displayName || user.email);
@@ -309,6 +427,7 @@
                 els.adminBtn.style.display = isAdmin ? 'inline' : 'none';
             } else {
                 els.authStatus.textContent = 'Вы не вошли. Чтобы добавлять моды — войдите.';
+                els.notifBtn.style.display = 'none';
                 els.addBtn.style.display = 'none';
                 els.myModsBtn.style.display = 'none';
                 els.adminBtn.style.display = 'none';
@@ -439,6 +558,7 @@
                 list.innerHTML = mods.map(function (m) {
                     const email = m.authorEmail || emailMap[m.authorId] || '';
                     const isOwner = currentUser && (m.authorId === currentUser.uid);
+                    const notOwner = currentUser && !isOwner;
                     const authorLine = isAdmin
                         ? '<div class="mod-author">Автор: ' + m.authorName + (email ? ' (' + email + ')' : '') + '</div>'
                         : '<div class="mod-author">Автор: ' + m.authorName + '</div>';
@@ -453,6 +573,7 @@
                         (m.fileUrl ? '<a class="btn btn-sm" href="' + m.fileUrl + '" target="_blank" rel="noopener" download>⬇ Скачать</a>' : '') +
                         (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\',\'' + (email || '') + '\')">⛔ В бан</button>' : '') +
                         (isOwner || isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delOwnerMod(\'' + m.id + '\')">🗑 Удалить</button>' : '') +
+                        (notOwner ? '<button class="btn btn-sm btn-outline" onclick="window.__report(\'' + m.id + '\')">🚩 Пожаловаться</button>' : '') +
                         '</div>' +
                         '</div>';
                 }).join('');
@@ -465,21 +586,45 @@
                         alert('Ошибка: ' + e.message);
                     }
                 };
+                window.__report = async function (id) {
+                    if (!currentUser) { alert('Сначала войдите'); return; }
+                    const reason = await askReason('Жалоба на мод', 'Опишите причину жалобы:');
+                    if (reason === null) return;
+                    try {
+                        const msnap = await getDoc(doc(db, 'mods', id));
+                        const mm = msnap.exists() ? msnap.data() : {};
+                        await addDoc(collection(db, 'reports'), {
+                            modId: id, modTitle: mm.title || '',
+                            authorId: mm.authorId || '',
+                            reportedBy: currentUser.uid,
+                            reporterEmail: currentUser.email || '',
+                            reason: reason,
+                            status: 'open',
+                            createdAt: Date.now()
+                        });
+                        alert('Жалоба отправлена модератору');
+                    } catch (e) { alert('Ошибка: ' + e.message); }
+                };
                 window.__delMod = async function (id) {
-                    if (!confirm('Удалить мод?')) return;
-                    await deleteDoc(doc(db, 'mods', id));
-                    loadMods();
+                    const reason = await askReason('Удаление мода', 'Причина удаления мода:');
+                    if (reason === null) return; // отменено
+                    try {
+                        await deleteDoc(doc(db, 'mods', id));
+                        loadMods();
+                    } catch (e) { alert('Ошибка: ' + e.message); }
                 };
                 window.__banByMod = async function (uid, email) {
-                    if (!confirm('Забанить пользователя ' + email + '?')) return;
+                    const reason = await askReason('Бан пользователя', 'Причина бана:');
+                    if (reason === null) return;
                     try {
                         await setDoc(doc(db, 'bans', uid), {
                             email: email,
-                            reason: 'Нарушение правил (мод)',
+                            reason: reason,
                             bannedAt: Date.now(),
                             bannedBy: currentUser ? currentUser.uid : ''
                         });
-                        alert('Пользователь ' + email + ' забанен');
+                        await notifyUser(uid, 'ban', 'Вы заблокированы. Причина: ' + reason);
+                        loadMods();
                     } catch (e) {
                         alert('Ошибка: ' + e.message);
                     }
@@ -547,8 +692,58 @@
             els.adminPanel.classList.remove('hidden');
             await loadQueue();
             await loadBanned();
+            await loadReports();
             els.adminPanel.scrollIntoView({ behavior: 'smooth' });
         });
+
+        async function loadReports() {
+            const list = els.reportsList;
+            if (!list) return;
+            list.innerHTML = '<p class="empty">Загрузка…</p>';
+            try {
+                const q = query(collection(db, 'reports'), where('status', '==', 'open'));
+                const snap = await getDocs(q);
+                if (snap.empty) { list.innerHTML = '<p class="empty">Жалоб нет.</p>'; return; }
+                list.innerHTML = '';
+                snap.forEach(function (d) {
+                    const r = d.data();
+                    list.appendChild(buildReportRow(d.id, r));
+                });
+            } catch (e) {
+                list.innerHTML = '<p class="empty">Ошибка: ' + e.message + '</p>';
+            }
+        }
+
+        function buildReportRow(id, r) {
+            const row = document.createElement('div');
+            row.className = 'report-item';
+            row.innerHTML =
+                '<div class="q-title">🚩 Мод: ' + (r.modTitle || '—') + '</div>' +
+                '<div class="q-meta">Пожаловался: ' + (r.reporterEmail || '?') + '</div>' +
+                '<div class="q-meta">Причина: ' + (r.reason || '—') + '</div>' +
+                '<div class="q-meta">Автор мода: ' + (r.authorId || '?') + '</div>' +
+                '<div class="q-btns">' +
+                '<button class="btn btn-sm" onclick="window.__reportResolve(\'' + id + '\')">✓ Разобрано</button>' +
+                (r.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__reportBan(\'' + r.authorId + '\',\'' + (r.modTitle || '') + '\')">⛔ Забанить автора</button>' : '') +
+                '</div>';
+            return row;
+        }
+        window.__reportResolve = async function (id) {
+            try { await updateDoc(doc(db, 'reports', id), { status: 'resolved' }); loadReports(); }
+            catch (e) { alert(e.message); }
+        };
+        window.__reportBan = function (uid, modTitle) {
+            // перенаправляем на бан пользователя
+            const email = prompt('Email пользователя для бана (' + modTitle + '):');
+            if (!email) return;
+            document.getElementById('ban-email').value = email;
+            document.getElementsByTagName('label')[0];
+            els.adminPanel.scrollIntoView({ behavior: 'smooth' });
+            setTimeout(function () {
+                const el = document.getElementById('ban-email');
+                if (el) el.focus();
+            }, 100);
+        };
 
         async function loadBanned() {
             const list = els.bannedList;
@@ -570,8 +765,15 @@
                     list.appendChild(row);
                 });
                 window.__unban = async function (uid) {
-                    await deleteDoc(doc(db, 'bans', uid));
-                    loadBanned();
+                    if (!confirm('Снять бан?')) return;
+                    try {
+                        const snap = await getDoc(doc(db, 'bans', uid));
+                        if (snap.exists()) {
+                            await notifyUser(uid, 'unban', 'Ваш бан снят');
+                        }
+                        await deleteDoc(doc(db, 'bans', uid));
+                        loadBanned();
+                    } catch (e) { alert('Ошибка: ' + e.message); }
                 };
             } catch (e) {
                 list.innerHTML = '<p class="empty">Ошибка: ' + e.message + '</p>';
@@ -614,10 +816,17 @@
                         authorId: m.authorId, authorName: m.authorName, authorEmail: m.authorEmail,
                         createdAt: Date.now(), downloads: 0
                     });
+                    await notifyUser(m.authorId, 'approve', 'Ваш мод «' + m.title + '» одобрен и опубликован', m.title);
                     loadQueue(); loadMods();
                 };
                 window.__reject = async function (id) {
-                    await updateDoc(doc(db, 'mod_queue', id), { status: 'rejected' });
+                    const reason = await askReason('Отклонение мода', 'Причина отклонения:');
+                    if (reason === null) return;
+                    const ref = doc(db, 'mod_queue', id);
+                    const snap = await getDoc(ref);
+                    const m = snap.data();
+                    await updateDoc(ref, { status: 'rejected', rejectReason: reason });
+                    await notifyUser(m.authorId, 'reject', 'Ваш мод «' + m.title + '» отклонён. Причина: ' + reason, m.title);
                     loadQueue();
                 };
             } catch (e) {
@@ -649,6 +858,7 @@
                     bannedAt: Date.now(),
                     bannedBy: currentUser.uid
                 });
+                await notifyUser(found.uid, 'ban', 'Вы заблокированы. Причина: ' + (reason || 'Нарушение правил'));
                 info.textContent = 'Пользователь ' + email + ' забанен';
                 document.getElementById('ban-email').value = '';
                 document.getElementById('ban-reason').value = '';
