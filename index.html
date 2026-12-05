@@ -136,24 +136,6 @@
         .nav-links a:hover { color: #00e5ff; background: rgba(0,229,255,0.1); }
         .nav-links a:active { transform: translateY(1px); }
 
-        .nav-notif { color: #8892a0; font-size: 1.05rem; padding: 9px 10px; position: relative; }
-        .nav-notif:hover { color: #00e5ff; }
-        .nav-notif-badge { background: #ff5a5f; color: #fff; border-radius: 50%; font-size: 0.7rem; font-weight: 700; padding: 2px 6px; position: absolute; top: 2px; right: 0; }
-        .notif-dropdown {
-            position: fixed; top: 60px; right: 20px; z-index: 9999;
-            width: 340px; max-width: calc(100vw - 40px);
-            background: rgba(16,20,28,0.97); border: 1px solid rgba(255,255,255,0.12);
-            border-radius: 14px; box-shadow: 0 15px 40px rgba(0,0,0,0.5);
-            overflow: hidden;
-        }
-        .notif-dropdown-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; color: #e7ecf3; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,0.08); }
-        .notif-dropdown-body { max-height: 320px; overflow-y: auto; padding: 10px 12px; }
-        .btn-link { background: none; border: none; color: #38bdf8; cursor: pointer; font-size: 0.95rem; }
-        .notif-item { background: rgba(22,28,36,0.6); border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; font-size: 0.88rem; color: #d1d7e0; }
-        .notif-item.unread { border-left: 3px solid #00e5ff; }
-        .notif-time { color: #66707f; font-size: 0.75rem; margin-top: 4px; }
-        .notif-empty { color: #66707f; text-align: center; padding: 18px 0; font-size: 0.9rem; }
-
         /* ===== Hero ===== */
         header {
             text-align: center;
@@ -788,16 +770,9 @@
                 <a href="mods.html">🧩 Моды</a>
                 <a href="#support">☕ Поддержка</a>
                 <a href="profile.html" class="nav-profile">👤 Профиль</a>
-                <span class="nav-notif" id="nav-notif" title="Уведомления" style="cursor:pointer;">🔔 <span id="nav-notif-count" class="nav-notif-badge" style="display:none;">0</span></span>
             </div>
         </div>
     </nav>
-
-    <!-- Панель уведомлений -->
-    <div id="notif-dropdown" class="notif-dropdown hidden" style="display:none;">
-        <div class="notif-dropdown-head">Уведомления <button class="btn-link" id="notif-close">✕</button></div>
-        <div id="notif-list" class="notif-dropdown-body"></div>
-    </div>
 
     <div class="container">
         <!-- Hero -->
@@ -905,98 +880,7 @@
         </div>
     </div>
 
-    <script src="data.js"></script>
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-        import { getFirestore, getDocs, updateDoc, doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-
-        const firebaseConfig = {
-            apiKey: "AIzaSyDQkTw_z4Cw-C9gYAKKe2OFS3tJ70o1M2Q",
-            authDomain: "databasekdenneonstudio.firebaseapp.com",
-            projectId: "databasekdenneonstudio",
-            storageBucket: "databasekdenneonstudio.firebasestorage.app",
-            messagingSenderId: "287530703024",
-            appId: "1:287530703024:web:29ebe53ab157f0c1358375"
-        };
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        const db = getFirestore(app);
-
-        const notifBtn = document.getElementById('nav-notif');
-        const notifCount = document.getElementById('nav-notif-count');
-        const notifDropdown = document.getElementById('notif-dropdown');
-        const notifList = document.getElementById('notif-list');
-        const notifClose = document.getElementById('notif-close');
-
-        let notifOpen = false;
-
-        notifBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            notifOpen = !notifOpen;
-            notifDropdown.style.display = notifOpen ? 'block' : 'none';
-            if (notifOpen) loadNotifs();
-        });
-        notifClose.addEventListener('click', function (e) {
-            e.stopPropagation();
-            notifDropdown.style.display = 'none';
-            notifOpen = false;
-        });
-        document.addEventListener('click', function () {
-            notifDropdown.style.display = 'none';
-            notifOpen = false;
-        });
-
-        async function loadNotifs() {
-            if (!auth.currentUser) {
-                notifList.innerHTML = '<div class="notif-empty">Войдите, чтобы видеть уведомления</div>';
-                return;
-            }
-            try {
-                const q = query(collection(db, 'notifications'), where('uid', '==', auth.currentUser.uid));
-                const snap = await getDocs(q);
-                const items = [];
-                const unreadIds = [];
-                snap.forEach(function (d) {
-                    const n = d.data();
-                    n.id = d.id;
-                    if (!n.read) unreadIds.push(d.id);
-                    items.push(n);
-                });
-                notifCount.style.display = unreadIds.length ? 'inline' : 'none';
-                notifCount.textContent = unreadIds.length;
-                items.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
-                notifList.innerHTML = items.length
-                    ? items.map(function (n) {
-                        const cls = n.read ? '' : ' unread';
-                        const time = n.createdAt ? new Date(n.createdAt).toLocaleString() : '';
-                        return '<div class="notif-item' + cls + '">' + n.text + '<div class="notif-time">' + time + '</div></div>';
-                    }).join('')
-                    : '<div class="notif-empty">Уведомлений нет</div>';
-                // Отметить прочитанными
-                if (unreadIds.length) {
-                    await Promise.all(unreadIds.map(function (id) { return updateDoc(doc(db, 'notifications', id), { read: true }); }));
-                    notifCount.style.display = 'none';
-                }
-            } catch (e) {
-                notifList.innerHTML = '<div class="notif-empty">Ошибка загрузки</div>';
-            }
-        }
-
-        onAuthStateChanged(auth, function (user) {
-            if (user) {
-                // Посчитать непрочитанные для бейджа
-                getDocs(query(collection(db, 'notifications'), where('uid', '==', user.uid))).then(function (snap) {
-                    let unread = 0;
-                    snap.forEach(function (d) { if (!d.data().read) unread++; });
-                    notifCount.style.display = unread ? 'inline' : 'none';
-                    notifCount.textContent = unread;
-                }).catch(function () {});
-            } else {
-                notifCount.style.display = 'none';
-            }
-        });
-    </script>
+<script src="data.js"></script>
     <script>
         /* ---------- Утилиты ---------- */
         const STATUS = {
