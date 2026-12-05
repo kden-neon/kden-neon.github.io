@@ -1097,7 +1097,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-        import { getFirestore, getDocs, updateDoc, setDoc, doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getFirestore, getDoc, getDocs, updateDoc, setDoc, doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyDQkTw_z4Cw-C9gYAKKe2OFS3tJ70o1M2Q",
@@ -1226,6 +1226,7 @@
                 catalogOverrides = snap.exists() ? (snap.data().items || {}) : {};
             } catch (e) {
                 catalogOverrides = {};
+                console.warn('Настройки сайта не загрузились:', e);
             }
             applyCatalogOverrides();
             rerenderCatalog();
@@ -1362,6 +1363,7 @@
                 if (!admin) closeAdminPanel();
             } catch (e) {
                 fab.style.display = 'none';
+                console.warn('Не удалось проверить права администратора:', e);
             }
         });
 
