@@ -107,8 +107,16 @@ async function processRecentPayments(env) {
         }
         const data = await res.json();
         const items = data.items || [];
-        console.log('Проверка платежей:', items.length);
-        for (const payment of items) {
+
+        // Берём только платежи, по которым можно определить покупателя,
+        // и не больше 10 за запуск — иначе упираемся в лимит запросов Cloudflare.
+        const processable = items.filter(function (payment) {
+            return getEmail(payment) || getUid(payment);
+        }).slice(0, 10);
+
+        console.log('Проверка платежей:', items.length, '| к обработке:', processable.length);
+
+        for (const payment of processable) {
             await processPaymentIfNeeded(token, env, payment);
         }
     } catch (e) {
