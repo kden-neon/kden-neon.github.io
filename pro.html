@@ -75,10 +75,15 @@
     }
     .login-required .btn { margin-top: 10px; }
     .account-line {
-        color: #8892a0;
-        font-size: 0.88rem;
-        margin-top: 12px;
+        background: rgba(0, 229, 255, 0.06);
+        border: 1px solid rgba(0, 229, 255, 0.25);
+        border-radius: 10px;
+        padding: 10px 14px;
+        color: #a0aab8;
+        font-size: 0.9rem;
+        margin-top: 14px;
     }
+    .account-line b { color: #e7ecf3; font-weight: 700; }
 
     /* ЮKassa: адаптация формы под тёмную тему */
     .yoomoney-payment-form { max-width: 100%; padding: 0; font-family: inherit; }
@@ -96,6 +101,7 @@
     .yoomoney-payment-form .ym-input::placeholder { color: #8892a0; }
     .yoomoney-payment-form .ym-input::-webkit-input-placeholder { color: #8892a0; }
     .yoomoney-payment-form .ym-input:focus { outline: none; border-color: rgba(0,229,255,0.5); }
+    .yoomoney-payment-form .ym-input[readonly] { opacity: 0.8; cursor: default; background: rgba(0,229,255,0.05); }
     .yoomoney-payment-form .ym-input-icon-rub:after { color: #8892a0; }
     .yoomoney-payment-form .ym-payment-btn-block { height: auto; align-items: center; margin-top: 26px; }
     .yoomoney-payment-form .ym-payment-btn-block .ym-btn-pay {
@@ -245,9 +251,15 @@
             if (form) form.style.display = '';
             if (acc) {
                 acc.style.display = 'block';
-                acc.textContent = 'Вы вошли как ' + (user.email || '');
+                const mail = String(user.email || '');
+                const safeMail = mail.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                acc.innerHTML = '✅ Оплата для аккаунта: <b>' + safeMail + '</b>';
             }
-            if (emailInput && !emailInput.value) emailInput.value = user.email || '';
+            if (emailInput) {
+                emailInput.value = user.email || '';
+                emailInput.readOnly = true;
+                emailInput.title = 'Почта аккаунта — на неё придёт чек';
+            }
         } else {
             if (gate) gate.style.display = 'block';
             if (form) form.style.display = 'none';
