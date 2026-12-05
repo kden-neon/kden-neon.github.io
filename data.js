@@ -232,3 +232,40 @@ const APPS = [
 /* Группировка по типу для разделов "Приложения" и "Игры" */
 const GAMES = APPS.filter(a => a.type === 'game');
 const APPS_ONLY = APPS.filter(a => a.type === 'app');
+
+/* ============================================================
+   ПРОЕКТЫ ДЛЯ ПК (вкладка "Для ПК")
+   Добавляйте сюда программы, приложения и игры для компьютера.
+   Формат такой же, как в APPS выше, но вместо apk/ruStore —
+   поле download (прямая ссылка) и size (размер файла):
+     {
+       icon:     "assets/icons/<name>/icon.png",
+       name:     "Название",
+       type:     "app" | "game" | "program",
+       short:    "Краткое описание на карточке",
+       desc:     "Полное описание в модальном окне",
+       version:  "Версия",
+       size:     "Размер файла",
+       category: "Категория",
+       download: "Ссылка на скачивание",
+       status:   "active",
+       proPrice: null
+     }
+   ============================================================ */
+const PC_PROJECTS = [
+    /* Пример (раскомментируйте и заполните):
+    {
+        icon: "assets/icons/cursor/icon.png",
+        name: "Курсор-компаньон",
+        type: "app",
+        short: "ИИ-компаньон для ПК.",
+        desc: "Курсор-компаньон — ...",
+        version: "1.0.0",
+        size: "100 КБ",
+        category: "Программы",
+        download: "https://...",
+        status: "active",
+        proPrice: null
+    }
+    */
+];

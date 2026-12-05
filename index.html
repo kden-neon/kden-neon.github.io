@@ -724,7 +724,9 @@
             <div class="nav-links">
                 <a href="#apps">📱 Приложения</a>
                 <a href="#games">🎮 Игры</a>
+                <a href="#pc">🖥 Для ПК</a>
                 <a href="#support">☕ Поддержка</a>
+                <a href="profile.html" class="nav-profile">👤 Профиль</a>
             </div>
         </div>
     </nav>
@@ -760,6 +762,13 @@
         <section class="section" id="games">
             <div class="section-title">🎮 Игры <span class="line"></span></div>
             <div id="games-grid" class="apps-grid"></div>
+        </section>
+
+        <!-- Для ПК -->
+        <section class="section" id="pc">
+            <div class="section-title">🖥 Для ПК <span class="line"></span></div>
+            <p class="videos-subtitle">Программы, приложения и игры для компьютера.</p>
+            <div id="pc-grid" class="apps-grid"></div>
         </section>
 
         <!-- Donate -->
@@ -857,6 +866,9 @@
             if (item.ruStore) {
                 actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
             }
+            if (item.download) {
+                actions += '<a class="card-btn direct" href="' + item.download + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">⬇️ Скачать</a>';
+            }
             if (item.apk) {
                 actions += '<a class="card-btn direct" href="' + item.apk + '" download onclick="event.stopPropagation()">⬇️ Скачать тут</a>';
             }
@@ -882,6 +894,7 @@
 
         renderGrid(APPS_ONLY, 'apps-grid');
         renderGrid(GAMES, 'games-grid');
+        renderGrid(PC_PROJECTS, 'pc-grid');
 
         /* ---------- Видеоролики ---------- */
         function renderVideos() {
@@ -1010,6 +1023,15 @@
                 a.textContent = '📲 Скачать в RuStore';
                 btns.appendChild(a);
             }
+            if (item.download) {
+                const a = document.createElement('a');
+                a.className = 'download-btn';
+                a.href = item.download;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                a.textContent = '⬇️ Скачать' + (item.size ? ' · ' + item.size : '');
+                btns.appendChild(a);
+            }
             if (item.apk) {
                 const a = document.createElement('a');
                 a.className = 'card-btn direct';
@@ -1024,7 +1046,7 @@
 
         function closeModal() { overlay.classList.remove('open'); }
 
-        const ALL = APPS;
+        const ALL = APPS.concat(PC_PROJECTS);
         window.openByName = function (name) {
             const item = ALL.find(function (x) { return x.name === name; });
             if (item) openItem(item);
