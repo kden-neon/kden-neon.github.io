@@ -42,25 +42,31 @@ export default {
             }
 
             const email = getEmail(payment);
-            console.log('Email из платежа:', email || '(нет)');
-            if (!email) {
-                console.log('В платеже нет email. receipt:', JSON.stringify(payment.receipt || null));
-                return new Response('no email in payment', { status: 200 });
+            const uid = getUid(payment);
+            console.log('Email из платежа:', email || '(нет)', '| uid:', uid || '(нет)');
+            if (!email && !uid) {
+                console.log('Не удалось определить покупателя. description:', payment.description || '');
+                return new Response('no identity in payment', { status: 200 });
             }
 
             const token = await getAccessToken(env);
-            console.log('Токен Google получен');
 
-            const doc = await findUserByEmail(token, env, email);
+            let doc = null;
+            if (uid) {
+                doc = await getUserDocById(token, env, uid);
+            }
+            if (!doc && email) {
+                doc = await findUserByEmail(token, env, email);
+            }
             console.log('Пользователь:', doc ? doc.name : 'не найден');
             if (!doc) {
-                return new Response('user not found: ' + email, { status: 200 });
+                return new Response('user not found', { status: 200 });
             }
 
             await setPro(token, doc.name, true);
             console.log('Pro выдан:', doc.name);
             await addNotification(token, env, doc, email);
-            await markPaymentProcessed(token, env, paymentId, 'ok', email);
+            await markPaymentProcessed(token, env, paymentId, 'ok', email || uid);
 
             return new Response('ok', { status: 200 });
         } catch (e) {
@@ -105,23 +111,26 @@ async function processPaymentIfNeeded(token, env, payment) {
     if (await isPaymentProcessed(token, env, id)) return;
 
     const email = getEmail(payment);
-    if (!email) {
-        console.log('Платёж', id, 'без email');
-        await markPaymentProcessed(token, env, id, 'no-email', '');
+    const uid = getUid(payment);
+    if (!email && !uid) {
+        console.log('Платёж', id, 'без email и uid');
+        await markPaymentProcessed(token, env, id, 'no-identity', '');
         return;
     }
 
-    const doc = await findUserByEmail(token, env, email);
+    let doc = null;
+    if (uid) doc = await getUserDocById(token, env, uid);
+    if (!doc && email) doc = await findUserByEmail(token, env, email);
     if (!doc) {
-        console.log('Пользователь не найден:', email);
-        await markPaymentProcessed(token, env, id, 'no-user', email);
+        console.log('Пользователь не найден:', email || uid);
+        await markPaymentProcessed(token, env, id, 'no-user', email || uid);
         return;
     }
 
     await setPro(token, doc.name, true);
     await addNotification(token, env, doc, email);
-    await markPaymentProcessed(token, env, id, 'ok', email);
-    console.log('Pro выдан по платежу', id, 'для', email);
+    await markPaymentProcessed(token, env, id, 'ok', email || uid);
+    console.log('Pro выдан по платежу', id, 'для', email || uid);
 }
 
 async function isPaymentProcessed(token, env, id) {
@@ -171,6 +180,23 @@ function getEmail(payment) {
         return payment.metadata.email;
     }
     return '';
+}
+
+// UID пользователя передаётся в описании платежа: "Pro uid=<uid>"
+function getUid(payment) {
+    const description = String(payment.description || '');
+    const match = description.match(/uid=([A-Za-z0-9]+)/);
+    return match ? match[1] : '';
+}
+
+async function getUserDocById(token, env, uid) {
+    const name = 'projects/' + env.FIREBASE_PROJECT_ID +
+        '/databases/(default)/documents/users/' + uid;
+    const res = await fetch('https://firestore.googleapis.com/v1/' + name, {
+        headers: { Authorization: 'Bearer ' + token }
+    });
+    if (!res.ok) return null;
+    return await res.json();
 }
 
 function pemToArrayBuffer(pem) {

@@ -8,7 +8,7 @@
     // GitHub Pages кеширует HTML на 10 минут — принудительно обновляем страницу
     (function () {
         try {
-            var VERSION = '7';
+            var VERSION = '8';
             var u = new URL(location.href);
             if (u.searchParams.get('v') === VERSION) return;
             if (sessionStorage.getItem('pro_ver') === VERSION) return;
@@ -222,7 +222,7 @@
             Оплата проходит на стороне ЮKassa. Чек приходит на указанную при оплате почту.
             Если что-то пошло не так — вернём деньги.
         </p>
-        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 7</p>
+        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 8</p>
     </div>
 </div>
 
@@ -359,6 +359,18 @@
     const acc = document.getElementById('account-line');
     const emailInput = form ? form.querySelector('[name="cps_email"]') : null;
 
+    // В описание платежа кладём UID — по нему воркер включит Pro нужному аккаунту
+    function setPaymentDescription() {
+        const form = document.querySelector('.yoomoney-payment-form');
+        if (!form) return;
+        const field = form.querySelector('[name="customerNumber"]');
+        if (!field) return;
+        const user = auth.currentUser;
+        const value = user ? ('Pro uid=' + user.uid) : 'Курсор компаньон Pro';
+        field.value = value;
+        field.setAttribute('value', value);
+    }
+
     // Перед отправкой всегда подставляем актуальную цену
     if (form) {
         form.addEventListener('submit', function () {
@@ -367,6 +379,7 @@
             setInputValue(form.querySelector('[name="sum"]'), currentPrice);
             setInputValue(form.querySelector('[name="quantity"]'), '1');
             syncKassaStorage(currentPrice);
+            setPaymentDescription();
         }, true);
     }
 
@@ -386,6 +399,7 @@
                 emailInput.readOnly = true;
                 emailInput.title = 'Почта аккаунта — на неё придёт чек';
             }
+            setPaymentDescription();
         } else {
             if (gate) gate.style.display = 'block';
             if (form) form.style.display = 'none';
