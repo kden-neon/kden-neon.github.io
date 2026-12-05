@@ -118,6 +118,9 @@
                 <input type="text" id="profile-name" class="field" placeholder="Как вас зовут?">
                 <div class="info" id="profile-info"></div>
 
+                <div class="profile-role" id="verify-status"></div>
+                <button class="btn btn-outline hidden" id="verify-btn">Отправить подтверждение на почту</button>
+
                 <button class="btn" id="save-profile">Сохранить</button>
                 <button class="btn btn-outline" id="logout">Выйти</button>
             </div>
@@ -128,7 +131,7 @@
     <script type="module">
         // ====== ЗАПОЛНИТЬ ПОСЛЕ СОЗДАНИЯ ПРОЕКТА FIREBASE ======
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, sendEmailVerification, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         const firebaseConfig = {
@@ -211,7 +214,8 @@
                     const userCred = await createUserWithEmailAndPassword(auth, email, pass);
                     await updateProfile(userCred.user, { displayName: name });
                     await setDoc(doc(db, 'users', userCred.user.uid), { name, email, birth, createdAt: new Date().toISOString() }, { merge: true });
-                    authInfo.textContent = 'Аккаунт создан!';
+                    await autoSendVerification(userCred.user);
+                    authInfo.textContent = 'Аккаунт создан! Отправлено письмо для подтверждения почты.';
                 } else {
                     await signInWithEmailAndPassword(auth, email, pass);
                 }
@@ -224,12 +228,82 @@
             }
         });
 
+        let verifyCooldownUntil = 0;
+
+        function updateEmailBadge(user) {
+            const status = document.getElementById('verify-status');
+            const btn = document.getElementById('verify-btn');
+            if (!user) return;
+            if (user.emailVerified) {
+                status.textContent = '✓ Email подтверждён';
+                status.style.color = '#34d399';
+                btn.classList.add('hidden');
+            } else {
+                status.textContent = '⚠ Email не подтверждён';
+                status.style.color = '#fbbf24';
+                btn.classList.remove('hidden');
+            }
+            renderVerifyBtnCountdown();
+        }
+
+        function renderVerifyBtnCountdown() {
+            const btn = document.getElementById('verify-btn');
+            if (!btn || btn.classList.contains('hidden')) return;
+            const user = auth.currentUser;
+            if (!user || user.emailVerified) return;
+            const remain = verifyCooldownUntil - Date.now();
+            if (remain > 0) {
+                const sec = Math.ceil(remain / 1000);
+                btn.disabled = true;
+                btn.textContent = 'Повторное письмо через ' + sec + ' с';
+                setTimeout(renderVerifyBtnCountdown, 1000);
+            } else {
+                btn.disabled = false;
+                btn.textContent = 'Отправить подтверждение на почту';
+            }
+        }
+
+        // Автоотправка подтверждения при регистрации
+        async function autoSendVerification(user) {
+            try {
+                await sendEmailVerification(user);
+                verifyCooldownUntil = Date.now() + 60000; // раз в 60 секунд
+                const info = document.getElementById('profile-info');
+                info.textContent = 'Письмо с подтверждением отправлено на ' + user.email;
+                setTimeout(() => info.textContent = '', 6000);
+            } catch (e) {
+                // Тихо: если почта уже подтверждена или не вышло
+            }
+        }
+
+        // Кнопка повторной отправки
+        document.getElementById('verify-btn').addEventListener('click', async () => {
+            const user = auth.currentUser;
+            const btn = document.getElementById('verify-btn');
+            const info = document.getElementById('profile-info');
+            if (!user) return;
+            if (Date.now() < verifyCooldownUntil) return;
+            btn.disabled = true;
+            try {
+                await sendEmailVerification(user);
+                verifyCooldownUntil = Date.now() + 60000;
+                info.textContent = 'Письмо отправлено повторно. Проверьте почту.';
+                renderVerifyBtnCountdown();
+                setTimeout(() => info.textContent = '', 6000);
+            } catch (e) {
+                info.textContent = 'Ошибка: ' + e.message;
+                btn.disabled = false;
+                setTimeout(() => info.textContent = '', 6000);
+            }
+        });
+
         onAuthStateChanged(auth, async (user) => {
             if (user) {
                 authPanel.classList.add('hidden');
                 profilePanel.classList.remove('hidden');
                 document.getElementById('profile-email').textContent = user.email;
                 document.getElementById('avatar-letter').textContent = (user.displayName || user.email || '?')[0].toUpperCase();
+                updateEmailBadge(user);
                 // Загрузить имя из Firestore
                 const snap = await getDoc(doc(db, 'users', user.uid));
                 if (snap.exists()) {
