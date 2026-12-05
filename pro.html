@@ -8,7 +8,7 @@
     // GitHub Pages кеширует HTML на 10 минут — принудительно обновляем страницу
     (function () {
         try {
-            var VERSION = '3';
+            var VERSION = '4';
             var u = new URL(location.href);
             if (u.searchParams.get('v') === VERSION) return;
             if (sessionStorage.getItem('pro_ver') === VERSION) return;
@@ -260,7 +260,20 @@
         return Number(n).toFixed(2).replace('.', ',') + ' ₽';
     }
 
+    let currentPrice = null;
+    let lastPrice = 149;
+    let lastOld = 199;
+
+    function setInputValue(el, v) {
+        if (!el) return;
+        el.value = String(v);
+        el.setAttribute('value', String(v));
+    }
+
     function applyPrice(price, oldPrice) {
+        currentPrice = Number(price);
+        lastPrice = Number(price);
+        lastOld = Number(oldPrice);
         const priceLine = document.getElementById('pro-price-line');
         const discount = document.getElementById('pro-discount');
         const form = document.querySelector('.yoomoney-payment-form');
@@ -286,14 +299,23 @@
         const productPrice = form.querySelector('.ym-product-price');
         const priceOutput = form.querySelector('.ym-price-output');
 
-        if (priceInput) priceInput.value = price;
-        if (sumInput) sumInput.value = price;
-        if (qtyInput) qtyInput.value = '1';
+        setInputValue(priceInput, price);
+        setInputValue(sumInput, price);
+        setInputValue(qtyInput, '1');
         if (productPrice) {
             productPrice.textContent = formatRub(price);
-            productPrice.setAttribute('data-price', price);
+            productPrice.setAttribute('data-price', String(price));
+            productPrice.setAttribute('data-count', '1');
         }
         if (priceOutput) priceOutput.textContent = formatRub(price);
+        if (qtyInput) {
+            try { qtyInput.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+            try { qtyInput.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        }
+    }
+
+    function reapplyPrice() {
+        applyPrice(lastPrice, lastOld);
     }
 
     async function loadProPrice() {
@@ -317,6 +339,16 @@
     const gate = document.getElementById('login-required');
     const acc = document.getElementById('account-line');
     const emailInput = form ? form.querySelector('[name="cps_email"]') : null;
+
+    // Перед отправкой всегда подставляем актуальную цену
+    if (form) {
+        form.addEventListener('submit', function () {
+            if (currentPrice == null) return;
+            setInputValue(form.querySelector('[name="price"]'), currentPrice);
+            setInputValue(form.querySelector('[name="sum"]'), currentPrice);
+            setInputValue(form.querySelector('[name="quantity"]'), '1');
+        }, true);
+    }
 
     onAuthStateChanged(auth, function (user) {
         if (paid) return;
@@ -342,6 +374,10 @@
     });
 
     loadProPrice();
+    // ЮKassa перерисовывает кнопку после своей инициализации — фиксируем цену ещё раз
+    window.addEventListener('load', reapplyPrice);
+    setTimeout(reapplyPrice, 300);
+    setTimeout(reapplyPrice, 1200);
 </script>
 </body>
 </html>
