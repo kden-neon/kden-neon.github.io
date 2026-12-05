@@ -8,7 +8,7 @@
     // GitHub Pages кеширует HTML на 10 минут — принудительно обновляем страницу
     (function () {
         try {
-            var VERSION = '5';
+            var VERSION = '6';
             var u = new URL(location.href);
             if (u.searchParams.get('v') === VERSION) return;
             if (sessionStorage.getItem('pro_ver') === VERSION) return;
@@ -222,7 +222,7 @@
             Оплата проходит на стороне ЮKassa. Чек приходит на указанную при оплате почту.
             Если что-то пошло не так — вернём деньги.
         </p>
-        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 5</p>
+        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 6</p>
     </div>
 </div>
 
@@ -309,6 +309,7 @@
             productPrice.setAttribute('data-count', '1');
         }
         if (priceOutput) priceOutput.textContent = formatRub(price);
+        syncKassaStorage(price);
         if (qtyInput) {
             try { qtyInput.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
             try { qtyInput.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
@@ -317,6 +318,23 @@
 
     function reapplyPrice() {
         applyPrice(lastPrice, lastOld);
+    }
+
+    // ЮKassa хранит цену товара в sessionStorage и берёт её при отправке.
+    // Синхронизируем, иначе платёж создаётся на старую сумму.
+    function syncKassaStorage(price) {
+        try {
+            const product = document.querySelector('.ym-product-price');
+            const id = product ? product.getAttribute('data-id') : null;
+            if (!id) return;
+            const key = 'YooKassaSimplePayData';
+            const raw = sessionStorage.getItem(key);
+            const data = raw ? JSON.parse(raw) : {};
+            data[id] = { price: String(price), count: '1' };
+            sessionStorage.setItem(key, JSON.stringify(data));
+        } catch (e) {
+            console.warn('Не удалось синхронизировать цену ЮKassa:', e);
+        }
     }
 
     async function loadProPrice() {
@@ -348,6 +366,7 @@
             setInputValue(form.querySelector('[name="price"]'), currentPrice);
             setInputValue(form.querySelector('[name="sum"]'), currentPrice);
             setInputValue(form.querySelector('[name="quantity"]'), '1');
+            syncKassaStorage(currentPrice);
         }, true);
     }
 
@@ -377,6 +396,7 @@
     loadProPrice();
     // ЮKassa перерисовывает кнопку после своей инициализации — фиксируем цену ещё раз
     window.addEventListener('load', reapplyPrice);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) reapplyPrice(); });
     setTimeout(reapplyPrice, 300);
     setTimeout(reapplyPrice, 1200);
 </script>
