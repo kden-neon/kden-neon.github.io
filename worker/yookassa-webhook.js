@@ -28,32 +28,42 @@ export default {
 
         const paymentId = event.object && event.object.id;
         if (!paymentId) {
+            console.log('Нет id платежа в уведомлении');
             return new Response('no payment id', { status: 400 });
         }
+        console.log('Уведомление:', event.event, 'платёж', paymentId);
 
         try {
             // Проверяем платёж напрямую в API ЮKassa (уведомлению не доверяем)
             const payment = await fetchPayment(env, paymentId);
+            console.log('Статус платежа:', payment && payment.status);
             if (!payment || payment.status !== 'succeeded') {
                 return new Response('not paid', { status: 200 });
             }
 
             const email = getEmail(payment);
+            console.log('Email из платежа:', email || '(нет)');
             if (!email) {
+                console.log('В платеже нет email. receipt:', JSON.stringify(payment.receipt || null));
                 return new Response('no email in payment', { status: 200 });
             }
 
             const token = await getAccessToken(env);
+            console.log('Токен Google получен');
+
             const doc = await findUserByEmail(token, env, email);
+            console.log('Пользователь:', doc ? doc.name : 'не найден');
             if (!doc) {
                 return new Response('user not found: ' + email, { status: 200 });
             }
 
             await setPro(token, doc.name, true);
+            console.log('Pro выдан:', doc.name);
             await addNotification(token, env, doc, email);
 
             return new Response('ok', { status: 200 });
         } catch (e) {
+            console.log('ОШИБКА:', e && e.message);
             return new Response('error: ' + e.message, { status: 500 });
         }
     }
