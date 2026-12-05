@@ -66,6 +66,35 @@
         margin-top: 14px;
     }
     .paid-ok a { color: #6ee7b7; }
+
+    /* ЮKassa: адаптация формы под тёмную тему */
+    .yoomoney-payment-form { max-width: 100%; padding: 0; font-family: inherit; }
+    .yoomoney-payment-form .ym-block-title { color: #e7ecf3; font-size: 1.05rem; }
+    .yoomoney-payment-form .ym-products { color: #d1d7e0; }
+    .yoomoney-payment-form .ym-products .ym-product:after,
+    .yoomoney-payment-form .ym-before-line:before { background: rgba(255,255,255,0.08); }
+    .yoomoney-payment-form .ym-product-count { color: #8892a0; }
+    .yoomoney-payment-form .ym-input {
+        height: 42px; line-height: 42px; border-radius: 10px;
+        border: 1px solid rgba(255,255,255,0.14);
+        background: rgba(9,10,15,0.6);
+        color: #e7ecf3;
+    }
+    .yoomoney-payment-form .ym-input::placeholder { color: #8892a0; }
+    .yoomoney-payment-form .ym-input::-webkit-input-placeholder { color: #8892a0; }
+    .yoomoney-payment-form .ym-input:focus { outline: none; border-color: rgba(0,229,255,0.5); }
+    .yoomoney-payment-form .ym-input-icon-rub:after { color: #8892a0; }
+    .yoomoney-payment-form .ym-payment-btn-block { height: auto; align-items: center; margin-top: 26px; }
+    .yoomoney-payment-form .ym-payment-btn-block .ym-btn-pay {
+        max-width: none; min-height: 46px; line-height: 46px;
+        padding: 0 22px; border-radius: 12px; font-weight: 700; font-size: 1rem;
+        color: #08121a;
+        background: linear-gradient(90deg, #00e5ff, #a855f7);
+    }
+    .yoomoney-payment-form .ym-payment-btn-block .ym-logo {
+        filter: brightness(0) invert(1);
+        opacity: 0.55;
+    }
     .divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 10px; color: #8892a0; font-size: 0.85rem; }
     .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.1); }
     #pay-widget { margin-top: 6px; }
