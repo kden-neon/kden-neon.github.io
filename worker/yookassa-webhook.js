@@ -11,6 +11,17 @@
 
 export default {
     async fetch(request, env) {
+        const url = new URL(request.url);
+
+        // Ручной/автоматический запуск проверки платежей из браузера после оплаты
+        if (request.method === 'GET' && url.searchParams.get('run') === '1') {
+            await processRecentPayments(env);
+            return new Response('done', {
+                status: 200,
+                headers: { 'Access-Control-Allow-Origin': '*' }
+            });
+        }
+
         if (request.method !== 'POST') {
             return new Response('YooKassa webhook is running', { status: 200 });
         }
