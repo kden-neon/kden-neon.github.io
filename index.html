@@ -255,6 +255,48 @@
             gap: 24px;
         }
 
+        /* ===== Для ПК: вкладки и горизонтальный скролл ===== */
+        .pc-tabs {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        .pc-tab {
+            padding: 10px 22px;
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.12);
+            background: rgba(22,28,36,0.6);
+            color: #a0aab8;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .pc-tab:hover { color: #e7ecf3; border-color: rgba(0,229,255,0.4); }
+        .pc-tab.active { background: linear-gradient(90deg,#00e5ff,#a855f7); color: #08121a; border-color: transparent; }
+        .pc-scroll {
+            display: flex;
+            gap: 20px;
+            overflow-x: auto;
+            padding-bottom: 14px;
+            scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch;
+        }
+        .pc-scroll .app-card {
+            flex: 0 0 300px;
+            scroll-snap-align: start;
+        }
+        .mod-item {
+            background: rgba(22,28,36,0.6);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin-bottom: 8px;
+            color: #cbd5e1;
+            font-size: 0.95rem;
+        }
+
         /* ===== Видеоролики ===== */
         .videos-subtitle {
             color: #8892a0;
@@ -752,6 +794,16 @@
             <div class="videos-grid" id="videos-grid"></div>
         </section>
 
+        <!-- Для ПК -->
+        <section class="section" id="pc">
+            <div class="section-title">🖥 Для ПК <span class="line"></span></div>
+            <div class="pc-tabs">
+                <button class="pc-tab active" data-pc-filter="programs">Программы</button>
+                <button class="pc-tab" data-pc-filter="games">Игры</button>
+            </div>
+            <div id="pc-grid" class="pc-scroll"></div>
+        </section>
+
         <!-- Приложения -->
         <section class="section" id="apps">
             <div class="section-title">📱 Приложения <span class="line"></span></div>
@@ -762,13 +814,6 @@
         <section class="section" id="games">
             <div class="section-title">🎮 Игры <span class="line"></span></div>
             <div id="games-grid" class="apps-grid"></div>
-        </section>
-
-        <!-- Для ПК -->
-        <section class="section" id="pc">
-            <div class="section-title">🖥 Для ПК <span class="line"></span></div>
-            <p class="videos-subtitle">Программы, приложения и игры для компьютера.</p>
-            <div id="pc-grid" class="apps-grid"></div>
         </section>
 
         <!-- Donate -->
@@ -825,6 +870,10 @@
             <div id="modal-gallery"></div>
             <div class="modal-features-title">✨ Возможности</div>
             <ul class="modal-features" id="modal-features"></ul>
+            <div id="modal-mods-wrap" class="hidden">
+                <div class="modal-features-title">🧩 Моды</div>
+                <div id="modal-mods"></div>
+            </div>
             <div id="modal-pro"></div>
             <div id="modal-download"></div>
         </div>
@@ -894,7 +943,25 @@
 
         renderGrid(APPS_ONLY, 'apps-grid');
         renderGrid(GAMES, 'games-grid');
-        renderGrid(PC_PROJECTS, 'pc-grid');
+
+        // Для ПК: фильтр по вкладкам Программы/Игры
+        let pcFilter = 'programs';
+        function renderPC() {
+            const filtered = PC_PROJECTS.filter(function (p) {
+                if (pcFilter === 'games') return p.type === 'game';
+                return p.type === 'app' || p.type === 'program';
+            });
+            renderGrid(filtered, 'pc-grid');
+        }
+        renderPC();
+        document.querySelectorAll('.pc-tab').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('.pc-tab').forEach(function (b) { b.classList.remove('active'); });
+                btn.classList.add('active');
+                pcFilter = btn.getAttribute('data-pc-filter');
+                renderPC();
+            });
+        });
 
         /* ---------- Видеоролики ---------- */
         function renderVideos() {
@@ -997,6 +1064,19 @@
             modalDesc.textContent = item.desc;
             renderGallery(item);
             modalFeatures.innerHTML = (item.features || []).map(function (f) { return '<li>' + f + '</li>'; }).join('');
+
+            // Моды (если есть у карточки)
+            const modsWrap = document.getElementById('modal-mods-wrap');
+            const modsBox = document.getElementById('modal-mods');
+            if (item.mods !== undefined) {
+                const mods = item.mods || [];
+                modsBox.innerHTML = mods.length
+                    ? mods.map(function (m) { return '<div class="mod-item">' + m + '</div>'; }).join('')
+                    : '<p class="modal-desc" style="opacity:.6">Модов пока нет. Скоро появятся.</p>';
+                modsWrap.classList.remove('hidden');
+            } else {
+                modsWrap.classList.add('hidden');
+            }
 
             // Pro-блок
             modalPro.innerHTML = '';
