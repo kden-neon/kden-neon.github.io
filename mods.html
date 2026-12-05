@@ -265,6 +265,7 @@
         let isAdmin = false;
         let bannedInfo = null;
         let currentTarget = 'all';
+        let myName = '';
 
         // --- Универсальное окно причины (возвращает Promise: строка или null) ---
         function askReason(title, placeholder) {
@@ -356,15 +357,20 @@
             if (user) {
                 bannedInfo = await checkBan(user.uid);
                 applyBanUI();
-                els.authStatus.textContent = 'Вы вошли как: ' + (user.displayName || user.email);
                 els.addBtn.style.display = bannedInfo ? 'none' : 'inline';
                 els.myModsBtn.style.display = bannedInfo ? 'none' : 'inline';
                 els.loginLink.style.display = 'none';
-                // Проверяем роль админа
+                // Ник и роль берём из профиля (Firestore), а не из Google-аккаунта
                 try {
                     const snap = await getDoc(doc(db, 'users', user.uid));
-                    isAdmin = snap.exists() && snap.data().role === 'admin';
-                } catch (e) { isAdmin = false; }
+                    const ud = snap.exists() ? snap.data() : {};
+                    isAdmin = ud.role === 'admin';
+                    myName = ud.name || user.displayName || user.email || '';
+                } catch (e) {
+                    isAdmin = false;
+                    myName = user.displayName || user.email || '';
+                }
+                els.authStatus.textContent = 'Вы вошли как: ' + myName;
                 els.adminBtn.style.display = isAdmin ? 'inline' : 'none';
             } else {
                 els.authStatus.textContent = 'Вы не вошли. Чтобы добавлять моды — войдите.';
@@ -374,6 +380,7 @@
                 els.loginLink.style.display = 'inline';
                 isAdmin = false;
                 bannedInfo = null;
+                myName = '';
             }
             renderTabs();
             loadMods(); // перерендер ТОЛЬКО после установки currentUser/isAdmin/bannedInfo
@@ -487,27 +494,33 @@
                 });
                 mods.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-                // Для админа: подгружаем email авторов из коллекции users (для модов без authorEmail)
+                // Подгружаем актуальные ник и email авторов из коллекции users
                 let emailMap = {};
-                if (isAdmin) {
+                let nameMap = {};
+                if (currentUser) {
                     const uids = mods.map(function (m) { return m.authorId; }).filter(Boolean);
                     const uniq = [];
                     uids.forEach(function (u) { if (uniq.indexOf(u) === -1) uniq.push(u); });
                     await Promise.all(uniq.map(async function (u) {
                         try {
                             const us = await getDoc(doc(db, 'users', u));
-                            if (us.exists()) emailMap[u] = us.data().email || '';
+                            if (us.exists()) {
+                                const ud = us.data();
+                                nameMap[u] = ud.name || '';
+                                emailMap[u] = ud.email || '';
+                            }
                         } catch (e) {}
                     }));
                 }
 
                 list.innerHTML = mods.map(function (m) {
                     const email = m.authorEmail || emailMap[m.authorId] || '';
+                    const authorName = nameMap[m.authorId] || m.authorName || 'Аноним';
                     const isOwner = currentUser && (m.authorId === currentUser.uid);
                     const notOwner = currentUser && !isOwner;
                     const authorLine = isAdmin
-                        ? '<div class="mod-author">Автор: ' + m.authorName + (email ? ' (' + email + ')' : '') + '</div>'
-                        : '<div class="mod-author">Автор: ' + m.authorName + '</div>';
+                        ? '<div class="mod-author">Автор: ' + authorName + (email ? ' (' + email + ')' : '') + '</div>'
+                        : '<div class="mod-author">Автор: ' + authorName + '</div>';
                     return '<div class="mod-card" data-author-uid="' + (m.authorId || '') + '">' +
                         '<div style="flex:1">' +
                         '<div class="mod-title">' + m.title + '</div>' +
@@ -627,7 +640,7 @@
                 await addDoc(collection(db, 'mod_queue'), {
                     title, desc, version, target, fileUrl,
                     authorId: currentUser.uid,
-                    authorName: currentUser.displayName || currentUser.email,
+                    authorName: myName || currentUser.displayName || currentUser.email,
                     authorEmail: currentUser.email,
                     status: 'pending',
                     createdAt: Date.now()
@@ -748,15 +761,27 @@
                 const q = query(collection(db, 'mod_queue'), where('status', '==', 'pending'));
                 const snap = await getDocs(q);
                 if (snap.empty) { list.innerHTML = '<p class="empty">Очередь пуста.</p>'; return; }
+                const items = [];
+                snap.forEach(function (d) { const m = d.data(); m.id = d.id; items.push(m); });
+                // Актуальные ники авторов из профилей
+                const nameMap = {};
+                const uniq = [];
+                items.forEach(function (m) { if (m.authorId && uniq.indexOf(m.authorId) === -1) uniq.push(m.authorId); });
+                await Promise.all(uniq.map(async function (u) {
+                    try {
+                        const us = await getDoc(doc(db, 'users', u));
+                        if (us.exists()) nameMap[u] = us.data().name || '';
+                    } catch (e) {}
+                }));
                 list.innerHTML = '';
-                snap.forEach(function (d) {
-                    const m = d.data();
-                    const id = d.id;
+                items.forEach(function (m) {
+                    const id = m.id;
+                    const authorName = nameMap[m.authorId] || m.authorName || '—';
                     const row = document.createElement('div');
                     row.className = 'queue-item';
                     row.innerHTML =
                         '<div class="q-title">' + m.title + '</div>' +
-                        '<div class="q-meta">Автор: ' + (m.authorName || '—') + ' (' + (m.authorEmail || '?') + ')</div>' +
+                        '<div class="q-meta">Автор: ' + authorName + ' (' + (m.authorEmail || '?') + ')</div>' +
                         '<div class="q-meta">' + (m.version ? 'v' + m.version : '') + ' · ' + (m.target || '') + '</div>' +
                         '<div class="q-meta">' + (m.desc || '') + '</div>' +
                         '<div class="q-btns">' +
