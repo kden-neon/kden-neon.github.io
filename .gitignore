@@ -1,1 +1,5 @@
 shop/
+
+*adminsdk*.json
+*serviceAccount*.json
+*.private.json
