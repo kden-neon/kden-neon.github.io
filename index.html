@@ -1114,7 +1114,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
-        import { getFirestore, getDoc, getDocs, updateDoc, setDoc, doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getFirestore, getDoc, getDocs, updateDoc, setDoc, writeBatch, doc, collection, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyDQkTw_z4Cw-C9gYAKKe2OFS3tJ70o1M2Q",
@@ -1490,6 +1490,52 @@
         });
         document.getElementById('admin-refresh').addEventListener('click', refreshAdminPanel);
 
+        // ---------- Автоочистка старых записей ----------
+        const CLEANUP_DAY = 24 * 60 * 60 * 1000;
+
+        async function cleanCollection(name, predicate, dateField, days) {
+            const snap = await getDocs(collection(db, name));
+            const cutoff = Date.now() - days * CLEANUP_DAY;
+            const ids = [];
+            snap.forEach(function (d) {
+                const data = d.data();
+                const ts = Number(data[dateField] || data.createdAt || 0);
+                if (predicate(data) && ts && ts < cutoff) ids.push(d.id);
+            });
+            let removed = 0;
+            for (let i = 0; i < ids.length; i += 400) {
+                const batch = writeBatch(db);
+                ids.slice(i, i + 400).forEach(function (id) { batch.delete(doc(db, name, id)); });
+                await batch.commit();
+                removed += Math.min(400, ids.length - i);
+            }
+            return removed;
+        }
+
+        async function cleanupOldData() {
+            let total = 0;
+            total += await cleanCollection('notifications', function (d) { return d.read === true; }, 'createdAt', 30);
+            total += await cleanCollection('reports', function (d) { return d.status && d.status !== 'open'; }, 'createdAt', 60);
+            total += await cleanCollection('mod_queue', function (d) { return d.status === 'rejected' || d.status === 'deleted'; }, 'createdAt', 60);
+            total += await cleanCollection('support', function (d) { return d.status === 'closed'; }, 'closedAt', 90);
+            return total;
+        }
+
+        document.getElementById('admin-clean').addEventListener('click', async function () {
+            if (!confirm('Удалить старые прочитанные уведомления, закрытые жалобы, отклонённые заявки и закрытые обращения?')) return;
+            const msg = document.getElementById('admin-msg');
+            msg.textContent = 'Чистим…';
+            msg.className = 'admin-msg';
+            try {
+                const removed = await cleanupOldData();
+                msg.textContent = 'Удалено записей: ' + removed;
+                msg.className = 'admin-msg ok';
+            } catch (e) {
+                msg.textContent = 'Ошибка: ' + e.message;
+                msg.className = 'admin-msg err';
+            }
+        });
+
         onAuthStateChanged(auth, async function (user) {
             const fab = document.getElementById('admin-fab');
             if (!user) { fab.style.display = 'none'; closeAdminPanel(); return; }
@@ -1497,7 +1543,19 @@
                 const snap = await getDoc(doc(db, 'users', user.uid));
                 const admin = snap.exists() && snap.data().role === 'admin';
                 fab.style.display = admin ? 'block' : 'none';
-                if (!admin) closeAdminPanel();
+                if (!admin) { closeAdminPanel(); return; }
+
+                // Автоочистка старых записей — не чаще раза в сутки
+                try {
+                    const last = Number(localStorage.getItem('kden_cleanup_at') || 0);
+                    if (Date.now() - last > CLEANUP_DAY) {
+                        localStorage.setItem('kden_cleanup_at', String(Date.now()));
+                        const removed = await cleanupOldData();
+                        if (removed) console.log('Автоочистка: удалено записей', removed);
+                    }
+                } catch (e) {
+                    console.warn('Автоочистка не удалась:', e);
+                }
             } catch (e) {
                 fab.style.display = 'none';
                 console.warn('Не удалось проверить права администратора:', e);
@@ -1881,6 +1939,7 @@
         <button class="btn btn-ghost" id="admin-import-btn" type="button" title="Загрузить настройки из JSON">⬆ JSON</button>
         <input type="file" id="admin-import" accept="application/json,.json" style="display:none;">
         <button class="btn btn-ghost" id="admin-refresh" type="button" title="Обновить из базы">⟳</button>
+        <button class="btn btn-ghost" id="admin-clean" type="button" title="Удалить старые записи">🧹</button>
     </div>
 </div>
 
