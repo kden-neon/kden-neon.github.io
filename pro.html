@@ -4,6 +4,20 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Курсор компаньон — Pro</title>
+<script>
+    // GitHub Pages кеширует HTML на 10 минут — принудительно обновляем страницу
+    (function () {
+        try {
+            var VERSION = '3';
+            var u = new URL(location.href);
+            if (u.searchParams.get('v') === VERSION) return;
+            if (sessionStorage.getItem('pro_ver') === VERSION) return;
+            sessionStorage.setItem('pro_ver', VERSION);
+            u.searchParams.set('v', VERSION);
+            location.replace(u.toString());
+        } catch (e) {}
+    })();
+</script>
 <link rel="icon" type="image/png" href="KDen_Neon_Studio_512.png">
 <link rel="stylesheet" href="https://yookassa.ru/integration/simplepay/css/yookassa_construct_form.css?v=1.38.0">
 <style>
