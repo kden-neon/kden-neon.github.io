@@ -345,13 +345,18 @@
             const list = els.myModsList;
             list.innerHTML = '<p class="empty">Загрузка…</p>';
             try {
-                const q = query(collection(db, 'mod_queue'), where('authorId', '==', currentUser.uid), orderBy('createdAt', 'desc'));
+                const q = query(collection(db, 'mod_queue'), where('authorId', '==', currentUser.uid));
                 const snap = await getDocs(q);
                 if (snap.empty) { list.innerHTML = '<p class="empty">Вы пока не добавляли моды.</p>'; return; }
                 list.innerHTML = '';
+                const rows = [];
                 snap.forEach(function (d) {
                     const m = d.data();
-                    const id = d.id;
+                    m.id = d.id;
+                    rows.push(m);
+                });
+                rows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                rows.forEach(function (m) {
                     const st = m.status || 'pending';
                     const stCls = st === 'approved' ? 'st-approved' : (st === 'rejected' ? 'st-rejected' : 'st-pending');
                     const stTxt = st === 'approved' ? 'Одобрен' : (st === 'rejected' ? 'Отклонён' : 'На проверке');
@@ -391,16 +396,36 @@
                     mods.push(m);
                 });
                 mods.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+                // Для админа: подгружаем email авторов из коллекции users (для модов без authorEmail)
+                let emailMap = {};
+                if (isAdmin) {
+                    const uids = mods.map(function (m) { return m.authorId; }).filter(Boolean);
+                    const uniq = [];
+                    uids.forEach(function (u) { if (uniq.indexOf(u) === -1) uniq.push(u); });
+                    await Promise.all(uniq.map(async function (u) {
+                        try {
+                            const us = await getDoc(doc(db, 'users', u));
+                            if (us.exists()) emailMap[u] = us.data().email || '';
+                        } catch (e) {}
+                    }));
+                }
+
                 list.innerHTML = mods.map(function (m) {
-                    return '<div class="mod-card">' +
+                    const email = m.authorEmail || emailMap[m.authorId] || '';
+                    const authorLine = isAdmin
+                        ? '<div class="mod-author">Автор: ' + m.authorName + (email ? ' (' + email + ')' : '') + '</div>'
+                        : '<div class="mod-author">Автор: ' + m.authorName + '</div>';
+                    return '<div class="mod-card" data-author-uid="' + (m.authorId || '') + '">' +
                         '<div style="flex:1">' +
                         '<div class="mod-title">' + m.title + '</div>' +
                         '<div class="mod-meta">' + (m.version ? 'v' + m.version : '') + '</div>' +
                         '<div class="mod-desc">' + m.desc + '</div>' +
-                        '<div class="mod-author">Автор: ' + m.authorName + '</div>' +
+                        authorLine +
                         '</div>' +
                         '<div class="mod-actions">' +
                         (m.fileUrl ? '<a class="btn btn-sm" href="' + m.fileUrl + '" target="_blank" rel="noopener" download>⬇ Скачать</a>' : '') +
+                        (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\',\'' + (email || '') + '\')">⛔ В бан</button>' : '') +
                         (isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delMod(\'' + m.id + '\')">🗑 Удалить</button>' : '') +
                         '</div>' +
                         '</div>';
@@ -409,6 +434,20 @@
                     if (!confirm('Удалить мод?')) return;
                     await deleteDoc(doc(db, 'mods', id));
                     loadMods();
+                };
+                window.__banByMod = async function (uid, email) {
+                    if (!confirm('Забанить пользователя ' + email + '?')) return;
+                    try {
+                        await setDoc(doc(db, 'bans', uid), {
+                            email: email,
+                            reason: 'Нарушение правил (мод)',
+                            bannedAt: Date.now(),
+                            bannedBy: currentUser ? currentUser.uid : ''
+                        });
+                        alert('Пользователь ' + email + ' забанен');
+                    } catch (e) {
+                        alert('Ошибка: ' + e.message);
+                    }
                 };
             } catch (e) {
                 list.innerHTML = '<p class="empty">Не удалось загрузить моды. ' + e.message + '</p>';
@@ -537,7 +576,7 @@
                     await addDoc(collection(db, 'mods'), {
                         title: m.title, desc: m.desc, version: m.version,
                         target: m.target, fileUrl: m.fileUrl,
-                        authorId: m.authorId, authorName: m.authorName,
+                        authorId: m.authorId, authorName: m.authorName, authorEmail: m.authorEmail,
                         createdAt: Date.now(), downloads: 0
                     });
                     loadQueue(); loadMods();
