@@ -133,8 +133,8 @@
             </div>
         </div>
 
-        <div class="price">149 ₽ <span class="old">199 ₽</span> <small>единоразово, без подписки</small></div>
-        <div class="warn">Запускная скидка: 149 ₽ вместо 199 ₽</div>
+        <div class="price" id="pro-price-line">149 ₽ <span class="old">199 ₽</span> <small>единоразово, без подписки</small></div>
+        <div class="warn" id="pro-discount">Запускная скидка: 149 ₽ вместо 199 ₽</div>
 
         <ul class="benefits">
             <li>Дополнительные темы оформления</li>
@@ -228,6 +228,7 @@
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getFirestore, getDoc, doc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
     const app = initializeApp({
         apiKey: "AIzaSyDQkTw_z4Cw-C9gYAKKe2OFS3tJ70o1M2Q",
@@ -238,6 +239,64 @@
         appId: "1:287530703024:web:29ebe53ab157f0c1358375"
     });
     const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Цена берётся из настроек админки (siteConfig/catalog)
+    function formatRub(n) {
+        return Number(n).toFixed(2).replace('.', ',') + ' ₽';
+    }
+
+    function applyPrice(price, oldPrice) {
+        const priceLine = document.getElementById('pro-price-line');
+        const discount = document.getElementById('pro-discount');
+        const form = document.querySelector('.yoomoney-payment-form');
+
+        if (priceLine) {
+            priceLine.innerHTML = formatRub(price).replace(',00', '') +
+                (oldPrice && oldPrice > price ? ' <span class="old">' + oldPrice + ' ₽</span>' : '') +
+                ' <small>единоразово, без подписки</small>';
+        }
+        if (discount) {
+            if (oldPrice && oldPrice > price) {
+                discount.style.display = 'block';
+                discount.textContent = 'Скидка: ' + price + ' ₽ вместо ' + oldPrice + ' ₽';
+            } else {
+                discount.style.display = 'none';
+            }
+        }
+        if (!form) return;
+
+        const priceInput = form.querySelector('[name="price"]');
+        const sumInput = form.querySelector('[name="sum"]');
+        const qtyInput = form.querySelector('[name="quantity"]');
+        const productPrice = form.querySelector('.ym-product-price');
+        const priceOutput = form.querySelector('.ym-price-output');
+
+        if (priceInput) priceInput.value = price;
+        if (sumInput) sumInput.value = price;
+        if (qtyInput) qtyInput.value = '1';
+        if (productPrice) {
+            productPrice.textContent = formatRub(price);
+            productPrice.setAttribute('data-price', price);
+        }
+        if (priceOutput) priceOutput.textContent = formatRub(price);
+    }
+
+    async function loadProPrice() {
+        let price = 149;
+        let oldPrice = 199;
+        try {
+            const snap = await getDoc(doc(db, 'siteConfig', 'catalog'));
+            if (snap.exists()) {
+                const item = (snap.data().items || {})['Курсор компаньон'] || {};
+                if (item.proPrice != null) price = item.proPrice;
+                if (item.proOldPrice != null) oldPrice = item.proOldPrice;
+            }
+        } catch (e) {
+            console.warn('Не удалось загрузить цену:', e);
+        }
+        applyPrice(price, oldPrice);
+    }
 
     const paid = new URLSearchParams(location.search).get('paid') === '1';
     const form = document.querySelector('.yoomoney-payment-form');
@@ -267,6 +326,8 @@
             if (acc) acc.style.display = 'none';
         }
     });
+
+    loadProPrice();
 </script>
 </body>
 </html>

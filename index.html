@@ -940,7 +940,7 @@
         }
         .admin-foot {
             padding: 12px 14px; border-top: 1px solid rgba(255,255,255,0.1);
-            display: flex; gap: 8px;
+            display: flex; gap: 8px; flex-wrap: wrap;
         }
         .admin-foot .btn {
             margin: 0;
@@ -1188,7 +1188,7 @@
         });
 
         // ===== Админ-редактирование каталога =====
-        const EDITABLE_FIELDS = ['status', 'version', 'proPrice', 'proOldPrice', 'download', 'size', 'short'];
+        const EDITABLE_FIELDS = ['status', 'version', 'proPrice', 'proOldPrice', 'download', 'apk', 'apkSize', 'ruStore', 'size', 'short'];
         const PRISTINE = new Map();
         [].concat(APPS, PC_PROJECTS).forEach(function (item) {
             const copy = {};
@@ -1209,6 +1209,9 @@
                 if (o.proPrice !== undefined) item.proPrice = o.proPrice;
                 if (o.proOldPrice !== undefined) item.proOldPrice = o.proOldPrice;
                 if (o.download !== undefined) item.download = o.download;
+                if (o.apk !== undefined) item.apk = o.apk;
+                if (o.apkSize !== undefined) item.apkSize = o.apkSize;
+                if (o.ruStore !== undefined) item.ruStore = o.ruStore;
                 if (o.size !== undefined) item.size = o.size;
                 if (o.short) item.short = o.short;
             });
@@ -1275,7 +1278,10 @@
             grid.appendChild(adminField('Цена Pro, ₽', 'f-pro', item.proPrice != null ? item.proPrice : '', 'number'));
             grid.appendChild(adminField('Старая цена, ₽', 'f-old', item.proOldPrice != null ? item.proOldPrice : '', 'number'));
             grid.appendChild(adminField('Размер', 'f-size', item.size || '', 'text'));
+            grid.appendChild(adminField('Размер APK', 'f-apksize', item.apkSize || '', 'text'));
+            grid.appendChild(adminField('Ссылка на APK', 'f-apk', item.apk || '', 'text', true));
             grid.appendChild(adminField('Ссылка на скачивание', 'f-download', item.download || '', 'text', true));
+            grid.appendChild(adminField('Ссылка RuStore', 'f-rustore', item.ruStore || '', 'text', true));
             grid.appendChild(adminField('Короткое описание', 'f-short', item.short || '', 'textarea', true));
             row.appendChild(grid);
             return row;
@@ -1302,8 +1308,7 @@
             return isNaN(n) ? null : n;
         }
 
-        async function saveAdminPanel() {
-            const msg = document.getElementById('admin-msg');
+        function collectAdminItems() {
             const items = {};
             document.querySelectorAll('.admin-item').forEach(function (row) {
                 items[row.dataset.name] = {
@@ -1312,10 +1317,19 @@
                     proPrice: readNumber(row.querySelector('.f-pro').value),
                     proOldPrice: readNumber(row.querySelector('.f-old').value),
                     download: row.querySelector('.f-download').value.trim(),
+                    apk: row.querySelector('.f-apk').value.trim(),
+                    apkSize: row.querySelector('.f-apksize').value.trim(),
+                    ruStore: row.querySelector('.f-rustore').value.trim(),
                     size: row.querySelector('.f-size').value.trim(),
                     short: row.querySelector('.f-short').value.trim()
                 };
             });
+            return items;
+        }
+
+        async function saveAdminPanel() {
+            const msg = document.getElementById('admin-msg');
+            const items = collectAdminItems();
             try {
                 msg.textContent = 'Сохраняем…';
                 msg.className = 'admin-msg';
@@ -1333,6 +1347,7 @@
         }
 
         async function resetAdminPanel() {
+            if (!confirm('Сбросить все цены, статусы и ссылки к значениям из data.js? Это затронет всех посетителей.')) return;
             const msg = document.getElementById('admin-msg');
             try {
                 await setDoc(doc(db, 'siteConfig', 'catalog'), { items: {} }, { merge: true });
@@ -1352,6 +1367,74 @@
         document.getElementById('admin-close').addEventListener('click', closeAdminPanel);
         document.getElementById('admin-save').addEventListener('click', saveAdminPanel);
         document.getElementById('admin-reset').addEventListener('click', resetAdminPanel);
+
+        // Экспорт всех настроек в JSON-файл
+        function exportAdminJson() {
+            const items = collectAdminItems();
+            const blob = new Blob([JSON.stringify({ items: items }, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'catalog-' + new Date().toISOString().slice(0, 10) + '.json';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        }
+
+        // Импорт JSON в поля панели (без сохранения)
+        function importAdminJson(file) {
+            const msg = document.getElementById('admin-msg');
+            const reader = new FileReader();
+            reader.onload = function () {
+                try {
+                    const data = JSON.parse(String(reader.result));
+                    const items = data.items || data;
+                    document.querySelectorAll('.admin-item').forEach(function (row) {
+                        const o = items[row.dataset.name];
+                        if (!o) return;
+                        function setField(sel, v) {
+                            const el = row.querySelector(sel);
+                            if (el && v !== undefined && v !== null) el.value = v;
+                        }
+                        setField('.f-status', o.status);
+                        setField('.f-version', o.version);
+                        setField('.f-pro', o.proPrice);
+                        setField('.f-old', o.proOldPrice);
+                        setField('.f-download', o.download);
+                        setField('.f-apk', o.apk);
+                        setField('.f-apksize', o.apkSize);
+                        setField('.f-rustore', o.ruStore);
+                        setField('.f-size', o.size);
+                        setField('.f-short', o.short);
+                    });
+                    msg.textContent = 'Файл загружен — проверьте и нажмите «Сохранить»';
+                    msg.className = 'admin-msg ok';
+                } catch (e) {
+                    msg.textContent = 'Не удалось прочитать файл: ' + e.message;
+                    msg.className = 'admin-msg err';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        async function refreshAdminPanel() {
+            await loadCatalogOverrides();
+            openAdminPanel();
+            const msg = document.getElementById('admin-msg');
+            msg.textContent = 'Обновлено из базы';
+            msg.className = 'admin-msg ok';
+        }
+
+        document.getElementById('admin-export').addEventListener('click', exportAdminJson);
+        document.getElementById('admin-import-btn').addEventListener('click', function () {
+            document.getElementById('admin-import').click();
+        });
+        document.getElementById('admin-import').addEventListener('change', function (e) {
+            const f = e.target.files && e.target.files[0];
+            if (f) importAdminJson(f);
+            e.target.value = '';
+        });
+        document.getElementById('admin-refresh').addEventListener('click', refreshAdminPanel);
 
         onAuthStateChanged(auth, async function (user) {
             const fab = document.getElementById('admin-fab');
@@ -1731,7 +1814,11 @@
     <div class="admin-msg" id="admin-msg"></div>
     <div class="admin-foot">
         <button class="btn" id="admin-save" type="button">Сохранить</button>
-        <button class="btn btn-ghost" id="admin-reset" type="button">Сбросить к файлу</button>
+        <button class="btn btn-ghost" id="admin-reset" type="button">Сбросить</button>
+        <button class="btn btn-ghost" id="admin-export" type="button" title="Скачать настройки в JSON">⬇ JSON</button>
+        <button class="btn btn-ghost" id="admin-import-btn" type="button" title="Загрузить настройки из JSON">⬆ JSON</button>
+        <input type="file" id="admin-import" accept="application/json,.json" style="display:none;">
+        <button class="btn btn-ghost" id="admin-refresh" type="button" title="Обновить из базы">⟳</button>
     </div>
 </div>
 
