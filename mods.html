@@ -147,7 +147,7 @@
                         <li>Запрещены вирусы, трояны, вредоносный код и кража данных.</li>
                         <li>Нельзя публиковать чужие моды без разрешения автора.</li>
                         <li>Запрещены оскорбительные, матные или провокационные названия и описания.</li>
-                        <li>Файл должен быть в ZIP-архиве, не больше 50 МБ.</li>
+                        <li>Дайте прямую ссылку на файл мода (Google Диск / облако), открытую для скачивания.</li>
                         <li>Внутри архива должна быть инструкция по установке (README).</li>
                     </ul>
                 </div>
@@ -159,8 +159,8 @@
                 <input type="text" id="mod-version" placeholder="Например: 1.0" autocomplete="off">
                 <label>Описание</label>
                 <textarea id="mod-desc" placeholder="Что делает мод, как установить..."></textarea>
-                <label>Файл (ZIP, до 50 МБ)</label>
-                <input type="file" id="mod-file" accept=".zip,.rar,.7z">
+                <label>Ссылка на файл мода (Google Диск, Облако Mail и т.п.)</label>
+                <input type="url" id="mod-file" placeholder="https://..." autocomplete="off">
                 <div class="rule-line">
                     <input type="checkbox" id="agree-rules">
                     <label style="margin:0;">Я подтверждаю, что мой мод соответствует правилам выше</label>
@@ -193,7 +193,6 @@
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, getDoc, getDocs, addDoc, updateDoc, deleteDoc, collection, query, where, orderBy } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-        import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyDQkTw_z4Cw-C9gYAKKe2OFS3tJ70o1M2Q",
@@ -207,7 +206,6 @@
         const app = initializeApp(firebaseConfig);
         const auth = getAuth(app);
         const db = getFirestore(app);
-        const storage = getStorage(app);
 
         const PC_TARGETS = [
             { id: "cursor-buddy", name: "Курсор компаньон", type: "Программа" }
@@ -380,7 +378,7 @@
             const desc = document.getElementById('mod-desc').value.trim();
             const version = document.getElementById('mod-version').value.trim();
             const target = els.modTarget.value;
-            const file = document.getElementById('mod-file').files[0];
+            const fileUrl = document.getElementById('mod-file').value.trim();
             const agree = document.getElementById('agree-rules').checked;
             const err = document.getElementById('add-err');
             const info = document.getElementById('add-info');
@@ -389,21 +387,15 @@
             if (!target) { err.textContent = 'Выберите программу/игру'; return; }
             if (!title) { err.textContent = 'Введите название мода'; return; }
             if (!desc) { err.textContent = 'Введите описание мода'; return; }
-            if (!file) { err.textContent = 'Выберите файл мода'; return; }
+            if (!fileUrl) { err.textContent = 'Вставьте ссылку на файл мода'; return; }
+            if (!/^https?:\/\//i.test(fileUrl)) { err.textContent = 'Ссылка должна начинаться с http:// или https://'; return; }
             if (!agree) { err.textContent = 'Подтвердите согласие с правилами'; return; }
-            if (file.size > 50 * 1024 * 1024) { err.textContent = 'Файл больше 50 МБ'; return; }
 
-            info.textContent = 'Загрузка файла…';
+            info.textContent = 'Отправка…';
             document.getElementById('submit-mod').disabled = true;
             try {
-                const path = 'mods_queue/' + Date.now() + '_' + file.name;
-                const storageRef = ref(storage, path);
-                await uploadBytes(storageRef, file);
-                const fileUrl = await getDownloadURL(storageRef);
-
                 await addDoc(collection(db, 'mod_queue'), {
-                    title, desc, version, target,
-                    fileUrl, filePath: path,
+                    title, desc, version, target, fileUrl,
                     authorId: currentUser.uid,
                     authorName: currentUser.displayName || currentUser.email,
                     authorEmail: currentUser.email,
@@ -458,7 +450,7 @@
                     await updateDoc(ref, { status: 'approved' });
                     await addDoc(collection(db, 'mods'), {
                         title: m.title, desc: m.desc, version: m.version,
-                        target: m.target, fileUrl: m.fileUrl, filePath: m.filePath,
+                        target: m.target, fileUrl: m.fileUrl,
                         authorId: m.authorId, authorName: m.authorName,
                         createdAt: Date.now(), downloads: 0
                     });
