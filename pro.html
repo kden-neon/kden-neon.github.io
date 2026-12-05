@@ -66,6 +66,19 @@
         margin-top: 14px;
     }
     .paid-ok a { color: #6ee7b7; }
+    .login-required {
+        background: rgba(251, 191, 36, 0.08);
+        border: 1px solid rgba(251, 191, 36, 0.3);
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-top: 14px;
+    }
+    .login-required .btn { margin-top: 10px; }
+    .account-line {
+        color: #8892a0;
+        font-size: 0.88rem;
+        margin-top: 12px;
+    }
 
     /* ЮKassa: адаптация формы под тёмную тему */
     .yoomoney-payment-form { max-width: 100%; padding: 0; font-family: inherit; }
@@ -124,7 +137,16 @@
         </ul>
 
         <!-- Оплата через ЮKassa (конструктор платёжных форм) -->
-        <form class="yoomoney-payment-form" action="https://yookassa.ru/integration/simplepay/payment" method="post" accept-charset="utf-8">
+        <div class="login-required" id="login-required" style="display:none;">
+            <p class="muted" style="margin-top:6px;">
+                Оплата доступна после входа в аккаунт — так Pro привяжется именно к вашей учётной записи.
+            </p>
+            <a class="btn" href="profile.html?next=pro">Войти или зарегистрироваться</a>
+        </div>
+
+        <div class="account-line" id="account-line" style="display:none;"></div>
+
+        <form class="yoomoney-payment-form" action="https://yookassa.ru/integration/simplepay/payment" method="post" accept-charset="utf-8" style="display:none;">
 
             <div class="ym-products">
                 <div class="ym-block-title ym-products-title">Товары</div>
@@ -174,7 +196,7 @@
         </p>
 
         <a class="btn-outline" href="profile.html?support=1&subject=%D0%9E%D0%BF%D0%BB%D0%B0%D1%82%D0%B0%20Cursor%20Pro">✉ Я оплатил — сообщить</a>
-        <a class="btn-outline" href="profile.html">Войти в аккаунт</a>
+        <a class="btn-outline" href="profile.html?next=pro">Войти в аккаунт</a>
 
         <p class="muted">
             Оплата проходит на стороне ЮKassa. Чек приходит на указанную при оплате почту.
@@ -195,6 +217,44 @@
             if (form) form.style.display = 'none';
         }
     })();
+</script>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+    const app = initializeApp({
+        apiKey: "AIzaSyDQkTw_z4Cw-C9gYAKKe2OFS3tJ70o1M2Q",
+        authDomain: "databasekdenneonstudio.firebaseapp.com",
+        projectId: "databasekdenneonstudio",
+        storageBucket: "databasekdenneonstudio.firebasestorage.app",
+        messagingSenderId: "287530703024",
+        appId: "1:287530703024:web:29ebe53ab157f0c1358375"
+    });
+    const auth = getAuth(app);
+
+    const paid = new URLSearchParams(location.search).get('paid') === '1';
+    const form = document.querySelector('.yoomoney-payment-form');
+    const gate = document.getElementById('login-required');
+    const acc = document.getElementById('account-line');
+    const emailInput = form ? form.querySelector('[name="cps_email"]') : null;
+
+    onAuthStateChanged(auth, function (user) {
+        if (paid) return;
+        if (user) {
+            if (gate) gate.style.display = 'none';
+            if (form) form.style.display = '';
+            if (acc) {
+                acc.style.display = 'block';
+                acc.textContent = 'Вы вошли как ' + (user.email || '');
+            }
+            if (emailInput && !emailInput.value) emailInput.value = user.email || '';
+        } else {
+            if (gate) gate.style.display = 'block';
+            if (form) form.style.display = 'none';
+            if (acc) acc.style.display = 'none';
+        }
+    });
 </script>
 </body>
 </html>

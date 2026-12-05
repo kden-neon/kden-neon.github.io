@@ -552,11 +552,14 @@
         }
         .card-btn.direct:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 229, 255, 0.4); }
         .card-btn.pro {
-            background: rgba(168, 85, 247, 0.16);
-            border: 1px solid rgba(168, 85, 247, 0.45);
-            color: #e9d5ff;
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.14);
+            color: #b9a3d8;
+            font-size: 0.86rem;
+            font-weight: 600;
+            padding: 9px 14px;
         }
-        .card-btn.pro:hover { background: rgba(168, 85, 247, 0.3); transform: translateY(-2px); }
+        .card-btn.pro:hover { border-color: rgba(168,85,247,0.5); color: #e9d5ff; background: rgba(168,85,247,0.08); }
 
         /* Кнопка «Моды» в углу карточки */
         .mods-badge {
@@ -772,6 +775,20 @@
             box-shadow: 0 8px 24px rgba(0, 229, 255, 0.25);
         }
         .download-btn:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 12px 32px rgba(0, 229, 255, 0.4); }
+        .download-btn.secondary {
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.16);
+            color: #c4b5fd;
+            font-weight: 600;
+            font-size: 0.95rem;
+            padding: 11px 22px;
+        }
+        .download-btn.secondary:hover {
+            transform: none;
+            box-shadow: none;
+            border-color: rgba(168,85,247,0.5);
+            background: rgba(168,85,247,0.08);
+        }
 
         /* ===== Donate ===== */
         .donate-section {
@@ -1132,19 +1149,19 @@
             const disabled = item.status === 'removed' || item.status === 'soon';
             const clickable = disabled ? '' : 'onclick="openByName(\'' + item.name + '\')"';
 
-// Кнопки-действия
+// Кнопки-действия: скачивание — главное, Pro — второстепенное
             let actions = '';
-            if (item.proPage) {
-                actions += '<a class="card-btn pro" href="' + item.proPage + '" onclick="event.stopPropagation()">💳 Купить Pro — ' + item.proPrice + ' ₽</a>';
-            }
-            if (item.ruStore) {
-                actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
-            }
             if (item.download) {
                 actions += '<a class="card-btn direct" href="' + item.download + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">⬇️ Скачать</a>';
             }
             if (item.apk) {
                 actions += '<a class="card-btn direct" href="' + item.apk + '" download onclick="event.stopPropagation()">⬇️ Скачать тут</a>';
+            }
+            if (item.ruStore) {
+                actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
+            }
+            if (item.proPage) {
+                actions += '<a class="card-btn pro" href="' + item.proPage + '" onclick="event.stopPropagation()">💳 Pro — ' + item.proPrice + ' ₽</a>';
             }
 
             return '<div class="app-card status-' + item.status + '" data-name="' + item.name + '" ' + clickable + '>' +
@@ -1322,11 +1339,13 @@
             btns.style.display = 'flex';
             btns.style.flexWrap = 'wrap';
             btns.style.gap = '10px';
-            if (item.proPage) {
+            if (item.download) {
                 const a = document.createElement('a');
                 a.className = 'download-btn';
-                a.href = item.proPage;
-                a.textContent = '💳 Купить Pro — ' + item.proPrice + ' ₽';
+                a.href = item.download;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                a.textContent = '⬇️ Скачать' + (item.size ? ' · ' + item.size : '');
                 btns.appendChild(a);
             }
             if (item.modsPage) {
@@ -1345,21 +1364,19 @@
                 a.textContent = '📲 Скачать в RuStore';
                 btns.appendChild(a);
             }
-            if (item.download) {
-                const a = document.createElement('a');
-                a.className = 'download-btn';
-                a.href = item.download;
-                a.target = '_blank';
-                a.rel = 'noopener';
-                a.textContent = '⬇️ Скачать' + (item.size ? ' · ' + item.size : '');
-                btns.appendChild(a);
-            }
             if (item.apk) {
                 const a = document.createElement('a');
                 a.className = 'card-btn direct';
                 a.href = item.apk;
                 a.setAttribute('download', '');
                 a.textContent = '⬇️ Скачать тут' + (item.apkSize ? ' · ' + item.apkSize : '');
+                btns.appendChild(a);
+            }
+            if (item.proPage) {
+                const a = document.createElement('a');
+                a.className = 'download-btn secondary';
+                a.href = item.proPage;
+                a.textContent = '💳 Pro — ' + item.proPrice + ' ₽';
                 btns.appendChild(a);
             }
             modalDownload.appendChild(btns);

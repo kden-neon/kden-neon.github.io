@@ -656,6 +656,9 @@
         onAuthStateChanged(auth, async (user) => {
             if (user) {
                 await loadProfile(user);
+                // Возврат на страницу оплаты после входа
+                const next = new URLSearchParams(location.search).get('next');
+                if (next === 'pro') location.href = 'pro.html';
             } else {
                 clearInterval(window.__verifyTimer);
                 loadingPanel.classList.add('hidden');
