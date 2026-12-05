@@ -476,6 +476,24 @@
             border-radius: 20px;
         }
 
+        .pro-old {
+            font-size: 0.8rem;
+            color: #66707f;
+            text-decoration: line-through;
+        }
+
+        .pro-hot {
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: #fda4af;
+            background: rgba(244, 63, 94, 0.12);
+            border: 1px solid rgba(244, 63, 94, 0.35);
+            padding: 4px 9px;
+            border-radius: 20px;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+        }
+
         .app-footer {
             display: flex;
             align-items: center;
@@ -1094,7 +1112,10 @@
             if (item.status === 'removed' || item.status === 'soon') return '';
             let html = '';
             if (item.proPrice != null) {
-                html += '<span class="price-free">Бесплатно</span><span class="pro-tag">Pro ' + item.proPrice + ' ₽</span>';
+                html += '<span class="price-free">Бесплатно</span>';
+                if (item.proOldPrice) html += '<span class="pro-old">' + item.proOldPrice + ' ₽</span>';
+                html += '<span class="pro-tag">Pro ' + item.proPrice + ' ₽</span>';
+                if (item.proOldPrice) html += '<span class="pro-hot">скидка</span>';
             } else {
                 html += '<span class="price-free">Бесплатно</span>';
             }
@@ -1290,6 +1311,7 @@
                 const box = document.createElement('div');
                 box.className = 'modal-pro';
                 box.innerHTML = '<span class="pro-price">Pro — ' + item.proPrice + ' ₽</span>' +
+                    (item.proOldPrice ? '<span class="pro-old">' + item.proOldPrice + ' ₽</span>' : '') +
                     '<span class="pro-note">Оплата на сайте, Pro привязывается к аккаунту KDen Neon. Приложение скачивается бесплатно.</span>';
                 modalPro.appendChild(box);
             }
