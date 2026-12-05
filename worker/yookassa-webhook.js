@@ -1,0 +1,221 @@
+// Cloudflare Worker: приём уведомлений ЮKassa и автоматическая выдача Pro.
+//
+// Переменные окружения (Cloudflare → Worker → Settings → Variables and Secrets):
+//   YOOKASSA_SHOP_ID      — shopId магазина
+//   YOOKASSA_SECRET_KEY   — секретный ключ ЮKassa (secret)
+//   FIREBASE_PROJECT_ID   — databasekdenneonstudio
+//   FIREBASE_CLIENT_EMAIL — client_email из JSON сервисного аккаунта
+//   FIREBASE_PRIVATE_KEY  — private_key из JSON (можно с \n)
+//
+// URL в ЮKassa: Интеграция → HTTP-уведомления → этот Worker, событие payment.succeeded.
+
+export default {
+    async fetch(request, env) {
+        if (request.method !== 'POST') {
+            return new Response('YooKassa webhook is running', { status: 200 });
+        }
+
+        let event;
+        try {
+            event = await request.json();
+        } catch (e) {
+            return new Response('bad json', { status: 400 });
+        }
+
+        if (event.event !== 'payment.succeeded') {
+            return new Response('ignored', { status: 200 });
+        }
+
+        const paymentId = event.object && event.object.id;
+        if (!paymentId) {
+            return new Response('no payment id', { status: 400 });
+        }
+
+        try {
+            // Проверяем платёж напрямую в API ЮKassa (уведомлению не доверяем)
+            const payment = await fetchPayment(env, paymentId);
+            if (!payment || payment.status !== 'succeeded') {
+                return new Response('not paid', { status: 200 });
+            }
+
+            const email = getEmail(payment);
+            if (!email) {
+                return new Response('no email in payment', { status: 200 });
+            }
+
+            const token = await getAccessToken(env);
+            const doc = await findUserByEmail(token, env, email);
+            if (!doc) {
+                return new Response('user not found: ' + email, { status: 200 });
+            }
+
+            await setPro(token, doc.name, true);
+            await addNotification(token, env, doc, email);
+
+            return new Response('ok', { status: 200 });
+        } catch (e) {
+            return new Response('error: ' + e.message, { status: 500 });
+        }
+    }
+};
+
+async function fetchPayment(env, id) {
+    const auth = btoa(env.YOOKASSA_SHOP_ID + ':' + env.YOOKASSA_SECRET_KEY);
+    const res = await fetch('https://api.yookassa.ru/v3/payments/' + encodeURIComponent(id), {
+        headers: { Authorization: 'Basic ' + auth }
+    });
+    if (!res.ok) throw new Error('YooKassa API ' + res.status);
+    return res.json();
+}
+
+function getEmail(payment) {
+    if (payment.receipt && payment.receipt.customer && payment.receipt.customer.email) {
+        return payment.receipt.customer.email;
+    }
+    if (payment.metadata && payment.metadata.email) {
+        return payment.metadata.email;
+    }
+    return '';
+}
+
+function pemToArrayBuffer(pem) {
+    const clean = String(pem)
+        .replace(/\\n/g, '\n')
+        .replace('-----BEGIN PRIVATE KEY-----', '')
+        .replace('-----END PRIVATE KEY-----', '')
+        .replace(/\s+/g, '');
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes.buffer;
+}
+
+function base64urlFromString(str) {
+    const b64 = btoa(unescape(encodeURIComponent(str)));
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64urlFromBuffer(buf) {
+    let binary = '';
+    const bytes = new Uint8Array(buf);
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function getAccessToken(env) {
+    const now = Math.floor(Date.now() / 1000);
+    const header = { alg: 'RS256', typ: 'JWT' };
+    const payload = {
+        iss: env.FIREBASE_CLIENT_EMAIL,
+        scope: 'https://www.googleapis.com/auth/datastore',
+        aud: 'https://oauth2.googleapis.com/token',
+        iat: now,
+        exp: now + 3600
+    };
+
+    const unsigned = base64urlFromString(JSON.stringify(header)) + '.' + base64urlFromString(JSON.stringify(payload));
+    const key = await crypto.subtle.importKey(
+        'pkcs8',
+        pemToArrayBuffer(env.FIREBASE_PRIVATE_KEY),
+        { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+        false,
+        ['sign']
+    );
+    const signature = await crypto.subtle.sign(
+        'RSASSA-PKCS1-v1_5',
+        key,
+        new TextEncoder().encode(unsigned)
+    );
+    const jwt = unsigned + '.' + base64urlFromBuffer(signature);
+
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+            grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            assertion: jwt
+        })
+    });
+    const data = await res.json();
+    if (!data.access_token) throw new Error('Google token: ' + JSON.stringify(data));
+    return data.access_token;
+}
+
+async function findUserByEmail(token, env, email) {
+    const url = 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT_ID +
+        '/databases/(default)/documents:runQuery';
+    const body = {
+        structuredQuery: {
+            from: [{ collectionId: 'users' }],
+            where: {
+                fieldFilter: {
+                    field: { fieldPath: 'email' },
+                    op: 'EQUAL',
+                    value: { stringValue: email }
+                }
+            },
+            limit: 1
+        }
+    };
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+    });
+    const rows = await res.json();
+    if (!Array.isArray(rows)) throw new Error('Firestore query: ' + JSON.stringify(rows));
+    const row = rows.find(function (r) { return r.document; });
+    return row ? row.document : null;
+}
+
+async function setPro(token, docName, isPro) {
+    const url = 'https://firestore.googleapis.com/v1/' + docName +
+        '?updateMask.fieldPaths=pro&updateMask.fieldPaths=proSince';
+    const fields = {
+        pro: { booleanValue: !!isPro }
+    };
+    if (isPro) {
+        fields.proSince = { integerValue: String(Date.now()) };
+    } else {
+        fields.proSince = { nullValue: null };
+    }
+    const res = await fetch(url, {
+        method: 'PATCH',
+        headers: {
+            Authorization: 'Bearer ' + token,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ fields: fields })
+    });
+    if (!res.ok) throw new Error('Firestore update ' + res.status);
+}
+
+async function addNotification(token, env, doc, email) {
+    try {
+        const uid = doc.name.split('/').pop();
+        const url = 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT_ID +
+            '/databases/(default)/documents/notifications';
+        await fetch(url, {
+            method: 'POST',
+            headers: {
+                Authorization: 'Bearer ' + token,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                fields: {
+                    uid: { stringValue: uid },
+                    type: { stringValue: 'payment' },
+                    text: { stringValue: 'Оплата получена, Pro активирован для «Курсора компаньон». Спасибо!' },
+                    modTitle: { stringValue: 'Курсор компаньон Pro' },
+                    read: { booleanValue: false },
+                    createdAt: { integerValue: String(Date.now()) }
+                }
+            })
+        });
+    } catch (e) {
+        // Уведомление не критично
+    }
+}

@@ -882,6 +882,23 @@
             .nav-brand span { display: none; }
         }
         /* ===== Админ-редактирование ===== */
+        .admin-pro {
+            border: 1px solid rgba(168,85,247,0.35);
+            background: rgba(168,85,247,0.06);
+            border-radius: 12px;
+            padding: 12px 14px;
+            margin-bottom: 14px;
+        }
+        .admin-pro h3 { font-size: 0.95rem; color: #e9d5ff; margin-bottom: 8px; }
+        .admin-pro-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        .admin-pro-row input {
+            flex: 1 1 200px; min-width: 0;
+            background: rgba(9,10,15,0.7);
+            border: 1px solid rgba(255,255,255,0.12);
+            color: #e7ecf3; border-radius: 8px; padding: 8px 10px; font-size: 0.85rem;
+        }
+        .admin-pro-row .btn { padding: 9px 14px; }
+
         .admin-fab {
             position: fixed; right: 18px; bottom: 18px; z-index: 200;
             width: 52px; height: 52px; border-radius: 50%;
@@ -1368,6 +1385,41 @@
         document.getElementById('admin-save').addEventListener('click', saveAdminPanel);
         document.getElementById('admin-reset').addEventListener('click', resetAdminPanel);
 
+        // Выдача Pro по email (пока оплата не автоматизирована вебхуком)
+        async function setProByEmail(email, isPro) {
+            const msg = document.getElementById('admin-pro-msg');
+            msg.textContent = '';
+            msg.className = 'admin-msg';
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                msg.textContent = 'Укажите корректный email';
+                msg.className = 'admin-msg err';
+                return;
+            }
+            try {
+                const snap = await getDocs(query(collection(db, 'users'), where('email', '==', email)));
+                if (snap.empty) {
+                    msg.textContent = 'Пользователь с таким email не найден';
+                    msg.className = 'admin-msg err';
+                    return;
+                }
+                await updateDoc(doc(db, 'users', snap.docs[0].id), isPro
+                    ? { pro: true, proSince: Date.now() }
+                    : { pro: false, proSince: null });
+                msg.textContent = (isPro ? 'Pro выдан: ' : 'Pro снят: ') + email;
+                msg.className = 'admin-msg ok';
+            } catch (e) {
+                msg.textContent = 'Ошибка: ' + e.message;
+                msg.className = 'admin-msg err';
+            }
+        }
+
+        document.getElementById('admin-pro-grant').addEventListener('click', function () {
+            setProByEmail(document.getElementById('admin-pro-email').value.trim(), true);
+        });
+        document.getElementById('admin-pro-revoke').addEventListener('click', function () {
+            setProByEmail(document.getElementById('admin-pro-email').value.trim(), false);
+        });
+
         // Экспорт всех настроек в JSON-файл
         function exportAdminJson() {
             const items = collectAdminItems();
@@ -1810,9 +1862,17 @@
         <button class="admin-x" id="admin-close" type="button">✕</button>
     </div>
     <div class="admin-note">Статусы, цены, скидки и ссылки сохраняются в базе и сразу видны всем посетителям.</div>
+    <div class="admin-pro">
+        <h3>Cursor Pro по email</h3>
+        <div class="admin-pro-row">
+            <input type="text" id="admin-pro-email" placeholder="buyer@example.com" autocomplete="off">
+            <button class="btn btn-ghost" id="admin-pro-grant" type="button">Выдать</button>
+            <button class="btn btn-ghost" id="admin-pro-revoke" type="button">Снять</button>
+        </div>
+        <div class="admin-msg" id="admin-pro-msg"></div>
+    </div>
     <div class="admin-body" id="admin-body"></div>
-    <div class="admin-msg" id="admin-msg"></div>
-    <div class="admin-foot">
+    <div class="admin-msg" id="admin-msg"></div>    <div class="admin-foot">
         <button class="btn" id="admin-save" type="button">Сохранить</button>
         <button class="btn btn-ghost" id="admin-reset" type="button">Сбросить</button>
         <button class="btn btn-ghost" id="admin-export" type="button" title="Скачать настройки в JSON">⬇ JSON</button>
