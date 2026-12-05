@@ -130,10 +130,8 @@
                 <div class="profile-role">Почта</div>
                 <div class="profile-email" id="settings-email" style="font-size: 0.95rem; margin-bottom: 16px;"></div>
 
-                <label>Новый пароль (мин. 6 символов)</label>
-                <input type="password" id="new-pass" class="field" placeholder="Новый пароль">
                 <div class="info" id="pass-info"></div>
-                <button class="btn" id="change-pass-btn">Сменить пароль</button>
+                <div class="btn btn-outline" id="reset-pass-btn" style="cursor:pointer;">Сбросить пароль по почте</div>
 
                 <button class="btn btn-outline" id="logout">Выйти</button>
             </div>
@@ -144,7 +142,7 @@
     <script type="module">
         // ====== ЗАПОЛНИТЬ ПОСЛЕ СОЗДАНИЯ ПРОЕКТА FIREBASE ======
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, updatePassword, reauthenticateWithCredential, EmailAuthProvider, sendEmailVerification, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, updateProfile, sendEmailVerification, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
         import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
         const firebaseConfig = {
@@ -348,26 +346,18 @@
         });
 
         // Смена пароля
-        document.getElementById('change-pass-btn').addEventListener('click', async () => {
+        document.getElementById('reset-pass-btn').addEventListener('click', async () => {
             const user = auth.currentUser;
             const passInfo = document.getElementById('pass-info');
-            const newPass = document.getElementById('new-pass').value;
-            if (!user) return;
-            if (newPass.length < 6) { passInfo.textContent = 'Пароль минимум 6 символов'; return; }
+            if (!user || !user.email) return;
             try {
-                // Для аккаунтов, созданных по email, нужно переаутентифицироваться
-                if (user.providerData.some(p => p.providerId === 'password')) {
-                    const currentPass = prompt('Введите текущий пароль для подтверждения:');
-                    if (!currentPass) return;
-                    const cred = EmailAuthProvider.credential(user.email, currentPass);
-                    await reauthenticateWithCredential(user, cred);
-                }
-                await updatePassword(user, newPass);
-                passInfo.textContent = 'Пароль изменён!';
-                document.getElementById('new-pass').value = '';
-                setTimeout(() => passInfo.textContent = '', 3000);
+                await sendPasswordResetEmail(auth, user.email);
+                passInfo.textContent = 'Ссылка для сброса пароля отправлена на ' + user.email;
+                passInfo.style.color = '#34d399';
+                setTimeout(() => passInfo.textContent = '', 6000);
             } catch (err) {
                 passInfo.textContent = 'Ошибка: ' + err.message;
+                passInfo.style.color = '#ff6b6b';
             }
         });
 
