@@ -533,6 +533,12 @@
             box-shadow: 0 4px 14px rgba(0, 229, 255, 0.25);
         }
         .card-btn.direct:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 229, 255, 0.4); }
+        .card-btn.pro {
+            background: rgba(168, 85, 247, 0.16);
+            border: 1px solid rgba(168, 85, 247, 0.45);
+            color: #e9d5ff;
+        }
+        .card-btn.pro:hover { background: rgba(168, 85, 247, 0.3); transform: translateY(-2px); }
 
         /* Кнопка «Моды» в углу карточки */
         .mods-badge {
@@ -1105,8 +1111,11 @@
             const disabled = item.status === 'removed' || item.status === 'soon';
             const clickable = disabled ? '' : 'onclick="openByName(\'' + item.name + '\')"';
 
-            // Кнопки-действия
+// Кнопки-действия
             let actions = '';
+            if (item.proPage) {
+                actions += '<a class="card-btn pro" href="' + item.proPage + '" onclick="event.stopPropagation()">💳 Купить Pro — ' + item.proPrice + ' ₽</a>';
+            }
             if (item.ruStore) {
                 actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
             }
@@ -1281,7 +1290,7 @@
                 const box = document.createElement('div');
                 box.className = 'modal-pro';
                 box.innerHTML = '<span class="pro-price">Pro — ' + item.proPrice + ' ₽</span>' +
-                    '<span class="pro-note">Pro-версия оплачивается внутри приложения через сервис ЮKassa. Приложение скачивается бесплатно.</span>';
+                    '<span class="pro-note">Оплата на сайте, Pro привязывается к аккаунту KDen Neon. Приложение скачивается бесплатно.</span>';
                 modalPro.appendChild(box);
             }
 
@@ -1291,6 +1300,13 @@
             btns.style.display = 'flex';
             btns.style.flexWrap = 'wrap';
             btns.style.gap = '10px';
+            if (item.proPage) {
+                const a = document.createElement('a');
+                a.className = 'download-btn';
+                a.href = item.proPage;
+                a.textContent = '💳 Купить Pro — ' + item.proPrice + ' ₽';
+                btns.appendChild(a);
+            }
             if (item.modsPage) {
                 const a = document.createElement('a');
                 a.className = 'download-btn';

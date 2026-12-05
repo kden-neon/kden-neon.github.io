@@ -147,6 +147,7 @@
                 <div class="avatar" id="avatar-letter">?</div>
                 <div class="profile-email" id="profile-email"></div>
                 <div class="profile-role" id="profile-role"></div>
+                <div class="profile-role" id="pro-status"></div>
 
                 <div class="profile-role" id="verify-status"></div>
                 <button class="btn btn-outline hidden" id="verify-btn">Отправить подтверждение на почту</button>
@@ -168,6 +169,17 @@
                 <div class="btn btn-outline" id="reset-pass-btn" style="cursor:pointer;">Сбросить пароль по почте</div>
 
                 <button class="btn btn-outline" id="logout">Выйти</button>
+
+                <!-- Выдача Pro (только админ) -->
+                <div id="pro-admin" class="hidden">
+                    <div class="divider"><span>Курсор Pro</span></div>
+                    <label for="pro-email">Email покупателя</label>
+                    <input type="text" id="pro-email" placeholder="buyer@example.com" autocomplete="off">
+                    <div class="err" id="pro-err"></div>
+                    <div class="info" id="pro-info"></div>
+                    <button class="btn btn-outline" id="pro-grant">Выдать Pro</button>
+                    <button class="btn btn-outline" id="pro-revoke">Снять Pro</button>
+                </div>
 
                 <!-- Заявки в поддержку (только админ) -->
                 <div id="support-admin" class="hidden">
@@ -461,15 +473,18 @@
                     document.getElementById('profile-name').value = snap.data().name || '';
                     document.getElementById('profile-birth').value = snap.data().birth || '';
                     isAdminProfile = snap.data().role === 'admin';
+                    document.getElementById('pro-status').textContent = snap.data().pro ? '⭐ Pro активен' : '';
                 } else {
                     // Создаём документ пользователя при первом входе (Google и др.)
                     const name = user.displayName || user.email || '';
                     await setDoc(doc(db, 'users', user.uid), { name, email: user.email, createdAt: new Date().toISOString() }, { merge: true });
                     document.getElementById('profile-name').value = name;
                     isAdminProfile = false;
+                    document.getElementById('pro-status').textContent = '';
                 }
-                // Заявки в поддержку видны только админу
+                // Заявки в поддержку и выдача Pro видны только админу
                 document.getElementById('support-admin').classList.toggle('hidden', !isAdminProfile);
+                document.getElementById('pro-admin').classList.toggle('hidden', !isAdminProfile);
                 if (isAdminProfile) loadSupportTickets();
             } finally {
                 loadingPanel.classList.add('hidden');
@@ -599,6 +614,45 @@
             }
         };
 
+        // ---------- Выдача Cursor Pro (админ) ----------
+        async function setProByEmail(email, isPro) {
+            const err = document.getElementById('pro-err');
+            const info = document.getElementById('pro-info');
+            err.textContent = '';
+            info.textContent = '';
+            if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                err.textContent = 'Укажите корректный email';
+                return;
+            }
+            try {
+                const snap = await getDocs(query(collection(db, 'users'), where('email', '==', email)));
+                if (snap.empty) { err.textContent = 'Пользователь с таким email не найден'; return; }
+                const uid = snap.docs[0].id;
+                await updateDoc(doc(db, 'users', uid), isPro
+                    ? { pro: true, proSince: Date.now() }
+                    : { pro: false, proSince: null });
+                info.textContent = isPro ? 'Pro выдан: ' + email : 'Pro снят: ' + email;
+            } catch (e) {
+                err.textContent = 'Ошибка: ' + e.message;
+            }
+        }
+
+        document.getElementById('pro-grant').addEventListener('click', () => {
+            setProByEmail(document.getElementById('pro-email').value.trim(), true);
+        });
+        document.getElementById('pro-revoke').addEventListener('click', () => {
+            setProByEmail(document.getElementById('pro-email').value.trim(), false);
+        });
+
+        // Открыть форму поддержки по ссылке profile.html?support=1&subject=...
+        (function initSupportFromUrl() {
+            const p = new URLSearchParams(location.search);
+            if (p.get('support') !== '1') return;
+            toggleSupportForm(true);
+            const s = p.get('subject');
+            if (s) document.getElementById('sup-subject').value = s;
+        })();
+
         onAuthStateChanged(auth, async (user) => {
             if (user) {
                 await loadProfile(user);
@@ -609,6 +663,7 @@
                 authPanel.classList.remove('hidden');
                 isAdminProfile = false;
                 document.getElementById('support-admin').classList.add('hidden');
+                document.getElementById('pro-admin').classList.add('hidden');
             }
         });
 

@@ -273,7 +273,8 @@ const PC_PROJECTS = [
         ],
         screens: [],
         status: "active",
-        proPrice: null,
+        proPrice: 299,
+        proPage: "pro.html",
         mods: [],
         modsPage: "mods.html",
         modsTarget: "cursor-buddy"

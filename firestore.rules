@@ -32,12 +32,14 @@ service cloud.firestore {
       allow get: if isSelf(uid) || isAdmin();
       allow list: if isAdmin();
 
-      // Создать можно только свой профиль и без поля role (нельзя стать админом самому)
-      allow create: if isSelf(uid) && !('role' in request.resource.data);
+      // Создать можно только свой профиль и без полей role/pro (нельзя стать админом или Pro самому)
+      allow create: if isSelf(uid)
+        && !('role' in request.resource.data)
+        && !('pro' in request.resource.data);
 
-      // Обновлять свой профиль можно, но менять role — нельзя
+      // Обновлять свой профиль можно, но менять role и pro — нельзя (Pro выдаёт только админ)
       allow update: if (isSelf(uid)
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']))
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'pro', 'proSince']))
           || isAdmin();
 
       allow delete: if isAdmin();

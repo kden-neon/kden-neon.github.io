@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Курсор компаньон — Pro</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        background: #090a0f;
+        background-image: radial-gradient(circle at 20% 10%, rgba(0,229,255,0.08), transparent 40%),
+                          radial-gradient(circle at 80% 90%, rgba(168,85,247,0.08), transparent 40%);
+        color: #e7ecf3;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 30px 16px;
+    }
+    .container { max-width: 560px; width: 100%; }
+    .back { display: inline-block; margin-bottom: 20px; color: #38bdf8; text-decoration: none; font-size: 0.95rem; }
+    .card {
+        background: rgba(22, 28, 36, 0.7);
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 20px;
+        padding: 28px;
+        backdrop-filter: blur(12px);
+    }
+    .app-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+    .app-icon { width: 64px; height: 64px; border-radius: 14px; object-fit: cover; border: 1px solid rgba(255,255,255,0.1); }
+    h1 { font-size: 1.45rem; }
+    .sub { color: #8892a0; font-size: 0.92rem; margin-top: 4px; }
+    .price { font-size: 2rem; font-weight: 800; margin: 18px 0 4px; color: #e9d5ff; }
+    .price small { font-size: 0.95rem; color: #8892a0; font-weight: 500; }
+    ul.benefits { list-style: none; margin: 16px 0; }
+    ul.benefits li { padding: 7px 0 7px 26px; position: relative; color: #d1d7e0; font-size: 0.95rem; }
+    ul.benefits li::before { content: '✓'; position: absolute; left: 0; color: #00e5ff; font-weight: 700; }
+    .btn {
+        display: block; width: 100%; text-align: center; text-decoration: none;
+        margin-top: 16px; padding: 15px; border: none; border-radius: 12px;
+        background: linear-gradient(90deg, #00e5ff, #a855f7); color: #08121a;
+        font-size: 1rem; font-weight: 700; cursor: pointer;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn.disabled { background: rgba(255,255,255,0.08); color: #8892a0; cursor: default; }
+    .btn-outline {
+        display: block; width: 100%; text-align: center; text-decoration: none;
+        margin-top: 10px; padding: 13px; border-radius: 12px;
+        background: transparent; border: 1px solid rgba(255,255,255,0.2); color: #e7ecf3;
+        font-size: 0.95rem; cursor: pointer;
+    }
+    .muted { color: #8892a0; font-size: 0.85rem; line-height: 1.5; margin-top: 14px; }
+    .warn { color: #fcd34d; font-size: 0.88rem; margin-top: 12px; }
+    .divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 10px; color: #8892a0; font-size: 0.85rem; }
+    .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.1); }
+    #pay-widget { margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="container">
+    <a class="back" href="index.html">← На главную</a>
+
+    <div class="card">
+        <div class="app-head">
+            <img class="app-icon" src="assets/icons/cursor/icon.png" alt="Курсор компаньон">
+            <div>
+                <h1>Курсор компаньон — Pro</h1>
+                <div class="sub">Живой курсор для Windows</div>
+            </div>
+        </div>
+
+        <div class="price">299 ₽ <small>единоразово, без подписки</small></div>
+
+        <ul class="benefits">
+            <li>Дополнительные темы оформления</li>
+            <li>Свои мини-игры: шашки, крестики-нолики, тетрис-головоломка</li>
+            <li>Сезонный путь и сундуки</li>
+            <li>Все будущие Pro-обновления</li>
+        </ul>
+
+        <!--
+            ===== НАСТРОЙКА ОПЛАТЫ =====
+            Вставьте сюда ссылку на оплату или платёжную форму из личного кабинета ЮKassa.
+            Вариант 1 (проще): ЮKassa → «Платёжные ссылки» / «Конструктор платёжных форм» →
+            создайте ссылку на 299 ₽ и вставьте её в PAY_URL ниже.
+            Вариант 2: создайте форму в конструкторе и вставьте её HTML-код в блок <div id="pay-widget"></div>.
+            Секретный ключ магазина на сайт вставлять НЕ нужно и нельзя.
+        -->
+        <div id="pay-widget"></div>
+
+        <a class="btn" id="pay-btn" href="#" style="display:none;">💳 Оплатить 299 ₽ через ЮKassa</a>
+        <div class="btn disabled" id="pay-soon">Оплата подключается</div>
+
+        <div class="warn" id="pay-note">Пока оплата не подключена — напишите в поддержку, поможем вручную.</div>
+
+        <div class="divider"><span>После оплаты</span></div>
+        <p class="muted">
+            Pro привязывается к аккаунту сайта. Войдите или зарегистрируйтесь с тем же email, на который
+            прошла оплата, — Pro включится для «Курсора компаньон» на этом аккаунте.
+            Если Pro не появился в течение часа, сообщите нам.
+        </p>
+
+        <a class="btn-outline" href="profile.html?support=1&subject=%D0%9E%D0%BF%D0%BB%D0%B0%D1%82%D0%B0%20Cursor%20Pro">✉ Я оплатил — сообщить</a>
+        <a class="btn-outline" href="profile.html">Войти в аккаунт</a>
+
+        <p class="muted">
+            Оплата проходит на стороне ЮKassa. Чек приходит на указанную при оплате почту.
+            Если что-то пошло не так — вернём деньги.
+        </p>
+    </div>
+</div>
+
+<script>
+    // Вставьте ссылку на оплату/форму из ЮKassa.
+    const PAY_URL = '';
+
+    // Вставьте сюда HTML-код формы ЮKassa, если используете конструктор форм (необязательно).
+    const PAY_WIDGET_HTML = '';
+
+    (function () {
+        const btn = document.getElementById('pay-btn');
+        const soon = document.getElementById('pay-soon');
+        const note = document.getElementById('pay-note');
+        const widget = document.getElementById('pay-widget');
+
+        if (PAY_WIDGET_HTML) {
+            widget.innerHTML = PAY_WIDGET_HTML;
+            soon.style.display = 'none';
+            note.style.display = 'none';
+            btnsHide(btn);
+            return;
+        }
+
+        if (PAY_URL) {
+            btn.href = PAY_URL;
+            btn.style.display = 'block';
+            soon.style.display = 'none';
+            note.style.display = 'none';
+        }
+
+        function btnsHide(el) { el.style.display = 'none'; }
+    })();
+</script>
+</body>
+</html>
