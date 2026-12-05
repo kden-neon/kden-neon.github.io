@@ -365,9 +365,34 @@
                     row.innerHTML =
                         '<div class="q-title">' + m.title + ' <span class="status-pill ' + stCls + '">' + stTxt + '</span></div>' +
                         '<div class="q-meta">' + (m.version ? 'v' + m.version : '') + ' · ' + (m.target || '') + '</div>' +
-                        '<div class="q-meta">' + (m.desc || '') + '</div>';
+                        '<div class="q-meta">' + (m.desc || '') + '</div>' +
+                        '<div class="q-btns"><button class="btn btn-sm btn-outline" onclick="window.__deleteMyMod(\'' + m.id + '\')">🗑 Удалить</button></div>';
                     list.appendChild(row);
                 });
+                window.__deleteMyMod = async function (id) {
+                    if (!confirm('Удалить этот мод?')) return;
+                    try {
+                        // Получаем данные мода, чтобы найти опубликованную копию
+                        const snap = await getDoc(doc(db, 'mod_queue', id));
+                        const m = snap.exists() ? snap.data() : null;
+                        await deleteDoc(doc(db, 'mod_queue', id));
+                        if (m && m.status === 'approved' && m.fileUrl) {
+                            // Удаляем опубликованные моды автора с этой же ссылкой
+                            const pubQ = query(collection(db, 'mods'), where('fileUrl', '==', m.fileUrl));
+                            const pubSnap = await getDocs(pubQ);
+                            const toDel = [];
+                            pubSnap.forEach(function (p) {
+                                const pm = p.data();
+                                if (pm.authorId === currentUser.uid) toDel.push(p.id);
+                            });
+                            await Promise.all(toDel.map(function (pid) { return deleteDoc(doc(db, 'mods', pid)); }));
+                        }
+                        await loadMyMods();
+                        loadMods();
+                    } catch (e) {
+                        alert('Ошибка: ' + e.message);
+                    }
+                };
             } catch (e) {
                 list.innerHTML = '<p class="empty">Ошибка: ' + e.message + '</p>';
             }
@@ -413,6 +438,7 @@
 
                 list.innerHTML = mods.map(function (m) {
                     const email = m.authorEmail || emailMap[m.authorId] || '';
+                    const isOwner = currentUser && (m.authorId === currentUser.uid);
                     const authorLine = isAdmin
                         ? '<div class="mod-author">Автор: ' + m.authorName + (email ? ' (' + email + ')' : '') + '</div>'
                         : '<div class="mod-author">Автор: ' + m.authorName + '</div>';
@@ -426,10 +452,19 @@
                         '<div class="mod-actions">' +
                         (m.fileUrl ? '<a class="btn btn-sm" href="' + m.fileUrl + '" target="_blank" rel="noopener" download>⬇ Скачать</a>' : '') +
                         (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\',\'' + (email || '') + '\')">⛔ В бан</button>' : '') +
-                        (isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delMod(\'' + m.id + '\')">🗑 Удалить</button>' : '') +
+                        (isOwner || isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delOwnerMod(\'' + m.id + '\')">🗑 Удалить</button>' : '') +
                         '</div>' +
                         '</div>';
                 }).join('');
+                window.__delOwnerMod = async function (id) {
+                    if (!confirm('Удалить этот мод?')) return;
+                    try {
+                        await deleteDoc(doc(db, 'mods', id));
+                        loadMods();
+                    } catch (e) {
+                        alert('Ошибка: ' + e.message);
+                    }
+                };
                 window.__delMod = async function (id) {
                     if (!confirm('Удалить мод?')) return;
                     await deleteDoc(doc(db, 'mods', id));
