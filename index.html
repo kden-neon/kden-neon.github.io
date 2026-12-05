@@ -767,6 +767,7 @@
                 <a href="#apps">📱 Приложения</a>
                 <a href="#games">🎮 Игры</a>
                 <a href="#pc">🖥 Для ПК</a>
+                <a href="mods.html">🧩 Моды</a>
                 <a href="#support">☕ Поддержка</a>
                 <a href="profile.html" class="nav-profile">👤 Профиль</a>
             </div>
@@ -912,6 +913,9 @@
 
             // Кнопки-действия
             let actions = '';
+            if (item.modsPage) {
+                actions += '<a class="card-btn direct" href="' + item.modsPage + '" onclick="event.stopPropagation()">🧩 Моды</a>';
+            }
             if (item.ruStore) {
                 actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
             }
@@ -1094,6 +1098,13 @@
             btns.style.display = 'flex';
             btns.style.flexWrap = 'wrap';
             btns.style.gap = '10px';
+            if (item.modsPage) {
+                const a = document.createElement('a');
+                a.className = 'download-btn';
+                a.href = item.modsPage;
+                a.textContent = '🧩 Моды';
+                btns.appendChild(a);
+            }
             if (item.ruStore) {
                 const a = document.createElement('a');
                 a.className = 'download-btn';

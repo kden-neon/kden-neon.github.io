@@ -273,6 +273,7 @@ const PC_PROJECTS = [
         screens: [],
         status: "active",
         proPrice: null,
-        mods: []
+        mods: [],
+        modsPage: "mods.html"
     }
 ];
