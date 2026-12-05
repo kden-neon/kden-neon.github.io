@@ -256,7 +256,8 @@ const PC_PROJECTS = [
     {
         icon: "assets/icons/cursor/icon.png",
         name: "Курсор компаньон",
-        type: "app",
+        type: "program",
+        platform: "windows",
         short: "Живой курсор-компаньон для Windows — ходит по экрану, говорит и реагирует.",
         desc: "Курсор компаньон — живой курсор-персонаж для Windows. Он рисует свой курсор поверх окон, ходит, говорит, реагирует на активность, ведёт заметку на рабочем столе, копит сезонный прогресс и открывает сундуки.",
         version: "1.0.0",
@@ -274,6 +275,7 @@ const PC_PROJECTS = [
         status: "active",
         proPrice: null,
         mods: [],
-        modsPage: "mods.html"
+        modsPage: "mods.html",
+        modsTarget: "cursor-buddy"
     }
 ];

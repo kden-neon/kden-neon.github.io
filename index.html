@@ -498,6 +498,33 @@
         }
         .card-btn.direct:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0, 229, 255, 0.4); }
 
+        /* Кнопка «Моды» в углу карточки */
+        .mods-badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            line-height: 1.1;
+            letter-spacing: 0.02em;
+            text-decoration: none;
+            color: #d8b4fe;
+            background: rgba(168, 85, 247, 0.14);
+            border: 1px solid rgba(168, 85, 247, 0.4);
+            transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+            z-index: 2;
+        }
+        .mods-badge:hover {
+            background: rgba(168, 85, 247, 0.28);
+            color: #f3e8ff;
+            transform: translateY(-1px);
+        }
+
         /* ===== Badges ===== */
         .badge {
             font-size: 0.75rem;
@@ -1022,6 +1049,11 @@
             return '<div class="pro-free">' + html + '</div>';
         }
 
+        // Ссылка на моды программы — сразу открывает её вкладку
+        function modsHref(item) {
+            return item.modsPage + (item.modsTarget ? '?target=' + encodeURIComponent(item.modsTarget) : '');
+        }
+
         function card(item) {
             const st = STATUS[item.status] || STATUS.active;
             const disabled = item.status === 'removed' || item.status === 'soon';
@@ -1029,9 +1061,6 @@
 
             // Кнопки-действия
             let actions = '';
-            if (item.modsPage) {
-                actions += '<a class="card-btn direct" href="' + item.modsPage + '" onclick="event.stopPropagation()">🧩 Моды</a>';
-            }
             if (item.ruStore) {
                 actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
             }
@@ -1043,6 +1072,7 @@
             }
 
             return '<div class="app-card status-' + item.status + '" data-name="' + item.name + '" ' + clickable + '>' +
+                (item.modsPage ? '<a class="mods-badge" href="' + modsHref(item) + '" onclick="event.stopPropagation()">🧩 Моды</a>' : '') +
                 '<img src="' + item.icon + '" alt="' + item.name + '" class="app-icon-img">' +
                 '<div class="app-name">' + item.name + '</div>' +
                 '<div class="app-desc">' + item.short + '</div>' +
@@ -1178,7 +1208,8 @@
             modalBadge.className = 'badge ' + st.className;
             modalBadge.textContent = st.text;
             modalCat.textContent = item.category || '';
-            let ver = item.version ? 'APK ' + item.version : '';
+            const isPC = item.platform === 'windows' || item.type === 'program';
+            let ver = item.version ? (isPC ? 'v' + item.version + ' · Windows' : 'APK ' + item.version) : '';
             if (item.ruStoreVersion) ver += (ver ? ' · ' : '') + 'RuStore ' + item.ruStoreVersion;
             modalVer.textContent = ver;
             modalDesc.textContent = item.desc;
@@ -1217,7 +1248,7 @@
             if (item.modsPage) {
                 const a = document.createElement('a');
                 a.className = 'download-btn';
-                a.href = item.modsPage;
+                a.href = modsHref(item);
                 a.textContent = '🧩 Моды';
                 btns.appendChild(a);
             }

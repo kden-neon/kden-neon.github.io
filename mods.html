@@ -111,6 +111,13 @@
         .banned-badge { background: rgba(255,80,80,0.2); color: #ff8f8f; }
         .badge-danger { background: rgba(255,80,80,0.2); color:#ff8f8f; }
         .report-item { background: rgba(22,28,36,0.6); border:1px solid rgba(255,255,255,0.08); border-radius:10px; padding:10px 12px; margin-bottom:8px; font-size:0.9rem; }
+        .mod-search-wrap { margin: 4px 0 14px; }
+        .mod-search {
+            width: 100%; box-sizing: border-box;
+            background: rgba(9,10,15,0.6); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 10px; color: #e7ecf3; padding: 10px 14px; font-size: 0.95rem;
+        }
+        .mod-search:focus { outline: none; border-color: #00e5ff; }
     </style>
 </head>
 <body>
@@ -135,6 +142,11 @@
 
             <!-- Вкладки по программам/играм -->
             <div class="tabs" id="mod-tabs"></div>
+
+            <!-- Поиск по модам -->
+            <div class="mod-search-wrap">
+                <input type="search" id="mod-search" class="mod-search" placeholder="🔍 Поиск по названию или автору…" autocomplete="off">
+            </div>
 
             <!-- Список модов -->
             <div id="mods-list"></div>
@@ -266,9 +278,19 @@
         let bannedInfo = null;
         let currentTarget = 'all';
         let myName = '';
+        let searchTerm = '';
+
+        // Вкладка и поиск из ссылки: mods.html?target=cursor-buddy&q=текст
+        (function initFromUrl() {
+            const params = new URLSearchParams(location.search);
+            const t = params.get('target');
+            if (t && PC_TARGETS.some(function (x) { return x.id === t; })) currentTarget = t;
+            searchTerm = params.get('q') || '';
+        })();
 
         // --- Универсальное окно причины (возвращает Promise: строка или null) ---
-        function askReason(title, placeholder) {
+        function askReason(title, placeholder, required) {
+            const needText = required !== false;
             return new Promise(function (resolve) {
                 const overlay = document.getElementById('reason-overlay');
                 const text = document.getElementById('reason-text');
@@ -282,7 +304,7 @@
                 function cleanup() { overlay.style.display = 'none'; document.getElementById('reason-ok').removeEventListener('click', onOk); document.getElementById('reason-cancel').removeEventListener('click', onCancel); }
                 function onOk() {
                     const val = text.value.trim();
-                    if (!val) { err.textContent = 'Укажите причину'; return; }
+                    if (needText && !val) { err.textContent = 'Укажите причину'; return; }
                     cleanup();
                     resolve(val);
                 }
@@ -294,16 +316,21 @@
 
         // --- Уведомление пользователю (в коллекции notifications по uid) ---
         async function notifyUser(uid, type, text, modTitle) {
+            if (!uid) return false;
             try {
                 await addDoc(collection(db, 'notifications'), {
                     uid: uid,
-                    type: type,               // approve | reject | ban | unban
+                    type: type,               // approve | reject | ban | unban | delete | report
                     text: text,
                     modTitle: modTitle || '',
                     read: false,
                     createdAt: Date.now()
                 });
-            } catch (e) {}
+                return true;
+            } catch (e) {
+                console.warn('Не удалось отправить уведомление:', e);
+                return false;
+            }
         }
 
         function renderTargets() {
@@ -470,6 +497,62 @@
             }
         }
 
+        let allModsCache = [];
+        let nameCache = {};
+        let emailCache = {};
+
+        function escHtml(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function modMatchesSearch(m) {
+            if (!searchTerm) return true;
+            const q = searchTerm.toLowerCase();
+            const name = (nameCache[m.authorId] || m.authorName || '').toLowerCase();
+            const email = (m.authorEmail || emailCache[m.authorId] || '').toLowerCase();
+            return (m.title || '').toLowerCase().indexOf(q) !== -1 ||
+                (m.desc || '').toLowerCase().indexOf(q) !== -1 ||
+                name.indexOf(q) !== -1 ||
+                email.indexOf(q) !== -1;
+        }
+
+        function renderModsList() {
+            const list = document.getElementById('mods-list');
+            if (!allModsCache.length) {
+                list.innerHTML = '<p class="empty">Модов пока нет. Вы можете стать первым, кто добавит!</p>';
+                return;
+            }
+            const mods = allModsCache.filter(modMatchesSearch);
+            if (!mods.length) {
+                list.innerHTML = '<p class="empty">Ничего не найдено по запросу «' + escHtml(searchTerm) + '».</p>';
+                return;
+            }
+            list.innerHTML = mods.map(function (m) {
+                const email = m.authorEmail || emailCache[m.authorId] || '';
+                const authorName = nameCache[m.authorId] || m.authorName || 'Аноним';
+                const isOwner = currentUser && (m.authorId === currentUser.uid);
+                const notOwner = currentUser && !isOwner;
+                const authorLine = isAdmin
+                    ? '<div class="mod-author">Автор: ' + authorName + (email ? ' (' + email + ')' : '') + '</div>'
+                    : '<div class="mod-author">Автор: ' + authorName + '</div>';
+                return '<div class="mod-card" data-author-uid="' + (m.authorId || '') + '">' +
+                    '<div style="flex:1">' +
+                    '<div class="mod-title">' + m.title + '</div>' +
+                    '<div class="mod-meta">' + (m.version ? 'v' + m.version : '') + '</div>' +
+                    '<div class="mod-desc">' + m.desc + '</div>' +
+                    authorLine +
+                    '</div>' +
+                    '<div class="mod-actions">' +
+                    (m.fileUrl ? '<a class="btn btn-sm" href="' + m.fileUrl + '" target="_blank" rel="noopener" download>⬇ Скачать</a>' : '') +
+                    (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\',\'' + (email || '') + '\')">⛔ В бан</button>' : '') +
+                    (isOwner || isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delOwnerMod(\'' + m.id + '\',\'' + (m.authorId || '') + '\')">🗑 Удалить</button>' : '') +
+                    (notOwner ? '<button class="btn btn-sm btn-outline" onclick="window.__report(\'' + m.id + '\')">🚩 Пожаловаться</button>' : '') +
+                    '</div>' +
+                    '</div>';
+            }).join('');
+        }
+
         async function loadMods() {
             // Моды в очереди/опубликованные
             const list = document.getElementById('mods-list');
@@ -483,7 +566,8 @@
                 }
                 const snap = await getDocs(q);
                 if (snap.empty) {
-                    list.innerHTML = '<p class="empty">Модов пока нет. Вы можете стать первым, кто добавит!</p>';
+                    allModsCache = []; nameCache = {}; emailCache = {};
+                    renderModsList();
                     return;
                 }
                 const mods = [];
@@ -513,29 +597,10 @@
                     }));
                 }
 
-                list.innerHTML = mods.map(function (m) {
-                    const email = m.authorEmail || emailMap[m.authorId] || '';
-                    const authorName = nameMap[m.authorId] || m.authorName || 'Аноним';
-                    const isOwner = currentUser && (m.authorId === currentUser.uid);
-                    const notOwner = currentUser && !isOwner;
-                    const authorLine = isAdmin
-                        ? '<div class="mod-author">Автор: ' + authorName + (email ? ' (' + email + ')' : '') + '</div>'
-                        : '<div class="mod-author">Автор: ' + authorName + '</div>';
-                    return '<div class="mod-card" data-author-uid="' + (m.authorId || '') + '">' +
-                        '<div style="flex:1">' +
-                        '<div class="mod-title">' + m.title + '</div>' +
-                        '<div class="mod-meta">' + (m.version ? 'v' + m.version : '') + '</div>' +
-                        '<div class="mod-desc">' + m.desc + '</div>' +
-                        authorLine +
-                        '</div>' +
-                        '<div class="mod-actions">' +
-                        (m.fileUrl ? '<a class="btn btn-sm" href="' + m.fileUrl + '" target="_blank" rel="noopener" download>⬇ Скачать</a>' : '') +
-                        (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\',\'' + (email || '') + '\')">⛔ В бан</button>' : '') +
-                        (isOwner || isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delOwnerMod(\'' + m.id + '\',\'' + (m.authorId || '') + '\')">🗑 Удалить</button>' : '') +
-                        (notOwner ? '<button class="btn btn-sm btn-outline" onclick="window.__report(\'' + m.id + '\')">🚩 Пожаловаться</button>' : '') +
-                        '</div>' +
-                        '</div>';
-                }).join('');
+                allModsCache = mods;
+                nameCache = nameMap;
+                emailCache = emailMap;
+                renderModsList();
                 window.__delOwnerMod = async function (id, authorId) {
                     // Админ или владелец. Если админ удаляет чужой мод — запрашиваем причину.
                     let reason = null;
@@ -571,6 +636,10 @@
                             status: 'open',
                             createdAt: Date.now()
                         });
+                        if (mm.authorId) {
+                            await notifyUser(mm.authorId, 'report',
+                                'На ваш мод «' + (mm.title || '') + '» поступила жалоба. Модератор её проверит.', mm.title);
+                        }
                         alert('Жалоба отправлена модератору');
                     } catch (e) { alert('Ошибка: ' + e.message); }
                 };
@@ -678,45 +747,122 @@
                 const q = query(collection(db, 'reports'), where('status', '==', 'open'));
                 const snap = await getDocs(q);
                 if (snap.empty) { list.innerHTML = '<p class="empty">Жалоб нет.</p>'; return; }
+                const items = [];
+                snap.forEach(function (d) { const r = d.data(); r.id = d.id; items.push(r); });
+                // Актуальные ники и email участников
+                const uids = [];
+                items.forEach(function (r) {
+                    if (r.authorId && uids.indexOf(r.authorId) === -1) uids.push(r.authorId);
+                    if (r.reportedBy && uids.indexOf(r.reportedBy) === -1) uids.push(r.reportedBy);
+                });
+                const umap = {};
+                await Promise.all(uids.map(async function (u) {
+                    try {
+                        const us = await getDoc(doc(db, 'users', u));
+                        if (us.exists()) umap[u] = { name: us.data().name || '', email: us.data().email || '' };
+                    } catch (e) {}
+                }));
                 list.innerHTML = '';
-                snap.forEach(function (d) {
-                    const r = d.data();
-                    list.appendChild(buildReportRow(d.id, r));
+                items.forEach(function (r) {
+                    list.appendChild(buildReportRow(r, umap));
                 });
             } catch (e) {
                 list.innerHTML = '<p class="empty">Ошибка: ' + e.message + '</p>';
             }
         }
 
-        function buildReportRow(id, r) {
+        function userLabel(uid, umap) {
+            if (!uid) return '?';
+            const u = umap[uid] || {};
+            const name = u.name || '';
+            const email = u.email || '';
+            if (name && email) return name + ' (' + email + ')';
+            return name || email || uid;
+        }
+
+        function buildReportRow(r, umap) {
             const row = document.createElement('div');
             row.className = 'report-item';
             row.innerHTML =
                 '<div class="q-title">🚩 Мод: ' + (r.modTitle || '—') + '</div>' +
-                '<div class="q-meta">Пожаловался: ' + (r.reporterEmail || '?') + '</div>' +
+                '<div class="q-meta">Пожаловался: ' + userLabel(r.reportedBy, umap) + '</div>' +
                 '<div class="q-meta">Причина: ' + (r.reason || '—') + '</div>' +
-                '<div class="q-meta">Автор мода: ' + (r.authorId || '?') + '</div>' +
+                '<div class="q-meta">Автор мода: ' + userLabel(r.authorId, umap) + '</div>' +
                 '<div class="q-btns">' +
-                '<button class="btn btn-sm" onclick="window.__reportResolve(\'' + id + '\')">✓ Разобрано</button>' +
-                (r.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__reportBan(\'' + r.authorId + '\',\'' + (r.modTitle || '') + '\')">⛔ Забанить автора</button>' : '') +
+                '<button class="btn btn-sm" onclick="window.__reportResolve(\'' + r.id + '\')">✓ Подтвердить и ответить</button>' +
+                '<button class="btn btn-sm btn-outline" onclick="window.__reportReject(\'' + r.id + '\')">✕ Не подтверждено</button>' +
+                (r.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__reportBan(\'' + r.id + '\')">⛔ Забанить автора</button>' : '') +
                 '</div>';
             return row;
         }
+
         window.__reportResolve = async function (id) {
-            try { await updateDoc(doc(db, 'reports', id), { status: 'resolved' }); loadReports(); }
-            catch (e) { alert(e.message); }
+            try {
+                const snap = await getDoc(doc(db, 'reports', id));
+                if (!snap.exists()) { alert('Жалоба не найдена'); loadReports(); return; }
+                const r = snap.data();
+                const answer = await askReason('Ответ на жалобу', 'Что ответить автору жалобы?', true);
+                if (answer === null) return;
+                await updateDoc(doc(db, 'reports', id), {
+                    status: 'resolved',
+                    answer: answer,
+                    resolvedAt: Date.now(),
+                    resolvedBy: currentUser ? currentUser.uid : ''
+                });
+                if (r.reportedBy) {
+                    const ok = await notifyUser(r.reportedBy, 'report',
+                        'Ответ на вашу жалобу по моду «' + (r.modTitle || '') + '»: ' + answer, r.modTitle);
+                    if (!ok) alert('Жалоба закрыта, но уведомление не отправилось. Проверьте правила Firestore для коллекции notifications.');
+                }
+                loadReports();
+            } catch (e) { alert('Ошибка: ' + e.message); }
         };
-        window.__reportBan = function (uid, modTitle) {
-            // перенаправляем на бан пользователя
-            const email = prompt('Email пользователя для бана (' + modTitle + '):');
-            if (!email) return;
-            document.getElementById('ban-email').value = email;
-            document.getElementsByTagName('label')[0];
-            els.adminPanel.scrollIntoView({ behavior: 'smooth' });
-            setTimeout(function () {
+
+        window.__reportReject = async function (id) {
+            try {
+                const snap = await getDoc(doc(db, 'reports', id));
+                if (!snap.exists()) { alert('Жалоба не найдена'); loadReports(); return; }
+                const r = snap.data();
+                const reason = await askReason('Жалоба не подтверждена', 'Почему жалоба отклонена (уйдёт автору жалобы, можно оставить пустым):', false);
+                if (reason === null) return;
+                await updateDoc(doc(db, 'reports', id), {
+                    status: 'rejected',
+                    rejectReason: reason || '',
+                    resolvedAt: Date.now(),
+                    resolvedBy: currentUser ? currentUser.uid : ''
+                });
+                if (r.reportedBy) {
+                    await notifyUser(r.reportedBy, 'report',
+                        'Ваша жалоба на мод «' + (r.modTitle || '') + '» не подтверждена.' +
+                        (reason ? ' Комментарий: ' + reason : ''), r.modTitle);
+                }
+                loadReports();
+            } catch (e) { alert('Ошибка: ' + e.message); }
+        };
+
+        window.__reportBan = async function (reportId) {
+            try {
+                const snap = await getDoc(doc(db, 'reports', reportId));
+                if (!snap.exists()) { alert('Жалоба не найдена'); return; }
+                const r = snap.data();
+                if (!r.authorId) { alert('У жалобы нет автора мода'); return; }
+                let email = '';
+                try {
+                    const us = await getDoc(doc(db, 'users', r.authorId));
+                    if (us.exists()) email = us.data().email || '';
+                } catch (e) {}
                 const el = document.getElementById('ban-email');
-                if (el) el.focus();
-            }, 100);
+                if (!email) {
+                    email = prompt('Email пользователя для бана (' + (r.modTitle || '') + '):') || '';
+                    if (!email) return;
+                }
+                el.value = email;
+                els.adminPanel.scrollIntoView({ behavior: 'smooth' });
+                setTimeout(function () {
+                    const e2 = document.getElementById('ban-email');
+                    if (e2) e2.focus();
+                }, 100);
+            } catch (e) { alert('Ошибка: ' + e.message); }
         };
 
         async function loadBanned() {
@@ -802,7 +948,8 @@
                         authorId: m.authorId, authorName: m.authorName, authorEmail: m.authorEmail,
                         createdAt: Date.now(), downloads: 0
                     });
-                    await notifyUser(m.authorId, 'approve', 'Ваш мод «' + m.title + '» одобрен и опубликован', m.title);
+                    const okApprove = await notifyUser(m.authorId, 'approve', 'Ваш мод «' + m.title + '» одобрен и опубликован', m.title);
+                    if (!okApprove) alert('Мод одобрен, но уведомление автору не отправилось.\nПроверьте правила Firestore: коллекция notifications (allow read, write: if request.auth != null).');
                     loadQueue(); loadMods();
                 };
                 window.__reject = async function (id) {
@@ -812,7 +959,8 @@
                     const snap = await getDoc(ref);
                     const m = snap.data();
                     await updateDoc(ref, { status: 'rejected', rejectReason: reason });
-                    await notifyUser(m.authorId, 'reject', 'Ваш мод «' + m.title + '» отклонён. Причина: ' + reason, m.title);
+                    const okReject = await notifyUser(m.authorId, 'reject', 'Ваш мод «' + m.title + '» отклонён. Причина: ' + reason, m.title);
+                    if (!okReject) alert('Мод отклонён, но уведомление автору не отправилось.\nПроверьте правила Firestore для коллекции notifications.');
                     loadQueue();
                 };
             } catch (e) {
@@ -852,6 +1000,15 @@
                 err.textContent = 'Ошибка: ' + e.message;
             }
         });
+
+        const searchEl = document.getElementById('mod-search');
+        if (searchEl) {
+            searchEl.value = searchTerm;
+            searchEl.addEventListener('input', function () {
+                searchTerm = searchEl.value.trim();
+                renderModsList();
+            });
+        }
 
         renderTargets();
         renderTabs();
