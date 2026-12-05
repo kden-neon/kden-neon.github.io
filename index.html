@@ -139,6 +139,19 @@
 
         .nav-links::-webkit-scrollbar { display: none; }
 
+        .nav-links.can-scroll-right {
+            -webkit-mask-image: linear-gradient(to left, transparent 0, #000 24px);
+            mask-image: linear-gradient(to left, transparent 0, #000 24px);
+        }
+        .nav-links.can-scroll-left {
+            -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px);
+            mask-image: linear-gradient(to right, transparent 0, #000 24px);
+        }
+        .nav-links.can-scroll-left.can-scroll-right {
+            -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+        }
+
         .nav-links a,
         .nav-links .nav-notif {
             flex: 0 0 auto;
@@ -1332,6 +1345,23 @@
             const nx = ((e.clientX - r.left) / r.width) * 100;
             navBar.style.setProperty('--nx', nx + '%');
         });
+
+        /* ---------- Подсветка краёв прокручиваемой панели ---------- */
+        const navScroll = document.querySelector('.nav-links');
+        function updateNavEdges() {
+            if (!navScroll) return;
+            const over = navScroll.scrollWidth - navScroll.clientWidth > 2;
+            const atStart = navScroll.scrollLeft <= 2;
+            const atEnd = navScroll.scrollLeft >= navScroll.scrollWidth - navScroll.clientWidth - 2;
+            navScroll.classList.toggle('can-scroll-left', over && !atStart);
+            navScroll.classList.toggle('can-scroll-right', over && !atEnd);
+        }
+        if (navScroll) {
+            navScroll.addEventListener('scroll', updateNavEdges);
+            window.addEventListener('resize', updateNavEdges);
+            updateNavEdges();
+            window.addEventListener('load', updateNavEdges);
+        }
 
         /* ---------- Подсветка активной секции при прокрутке ---------- */
         const navLinks = document.querySelectorAll('.nav-links a');
