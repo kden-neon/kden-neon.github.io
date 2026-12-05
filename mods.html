@@ -122,7 +122,8 @@
                 <span id="auth-status">Загрузка…</span>
                 <div>
                     <button class="btn-link" id="add-mod-btn" style="display:none;">＋ Добавить мод</button>
-                    <button class="btn-link" id="admin-panel-btn" style="display:none;">⚙ Панель модератора</button>
+                    <button class="btn-link" id="my-mods-btn" style="display:none;">📦 Мои моды</button>
+                    <button class="btn-link" id="admin-panel-btn" style="display:none;">⚙ Модерация</button>
                     <button class="btn-link" id="login-link" style="display:none;">Войти</button>
                 </div>
             </div>
@@ -135,6 +136,13 @@
 
             <!-- Список модов -->
             <div id="mods-list"></div>
+
+            <!-- Мои моды -->
+            <div id="my-mods-panel" class="hidden" style="display:none;">
+                <div class="divider"></div>
+                <h1 style="font-size:1.2rem;">📦 Мои моды</h1>
+                <div id="my-mods-list"></div>
+            </div>
 
             <!-- Форма добавления мода -->
             <div id="add-form" class="hidden" style="display:none;">
@@ -175,6 +183,7 @@
             <div id="admin-panel" class="hidden" style="display:none;">
                 <div class="divider"></div>
                 <h1 style="font-size:1.2rem;">⚙ Модерация модов</h1>
+                <p class="q-meta" style="margin-bottom:10px;">Нажмите «Скачать файл», чтобы проверить мод локально, затем одобрить или отклонить.</p>
                 <div id="queue-list"></div>
 
                 <h1 style="font-size:1.2rem; margin-top:24px;">🛠 Баны пользователей</h1>
@@ -185,6 +194,9 @@
                 <div class="err" id="ban-err"></div>
                 <div class="info" id="ban-info"></div>
                 <button class="btn" id="ban-btn" style="background:linear-gradient(90deg,#ff6b6b,#a855f7);">Забанить</button>
+
+                <h1 style="font-size:1.2rem; margin-top:24px;">🛑 Забаненные пользователи</h1>
+                <div id="banned-list"></div>
             </div>
         </div>
     </div>
@@ -214,6 +226,7 @@
         const els = {
             authStatus: document.getElementById('auth-status'),
             addBtn: document.getElementById('add-mod-btn'),
+            myModsBtn: document.getElementById('my-mods-btn'),
             adminBtn: document.getElementById('admin-panel-btn'),
             loginLink: document.getElementById('login-link'),
             bannedBox: document.getElementById('banned-box'),
@@ -221,8 +234,11 @@
             list: document.getElementById('mods-list'),
             addForm: document.getElementById('add-form'),
             adminPanel: document.getElementById('admin-panel'),
+            myModsPanel: document.getElementById('my-mods-panel'),
             modTarget: document.getElementById('mod-target'),
-            queueList: document.getElementById('queue-list')
+            queueList: document.getElementById('queue-list'),
+            myModsList: document.getElementById('my-mods-list'),
+            bannedList: document.getElementById('banned-list')
         };
 
         let currentUser = null;
@@ -269,6 +285,7 @@
                 els.bannedBox.className = 'banned';
                 els.bannedBox.textContent = '⛔ Вы заблокированы. Причина: ' + (bannedInfo.reason || 'не указана');
                 els.addBtn.style.display = 'none';
+                els.myModsBtn.style.display = 'none';
                 els.loginLink.style.display = 'none';
                 return;
             }
@@ -282,6 +299,7 @@
                 applyBanUI();
                 els.authStatus.textContent = 'Вы вошли как: ' + (user.displayName || user.email);
                 els.addBtn.style.display = bannedInfo ? 'none' : 'inline';
+                els.myModsBtn.style.display = bannedInfo ? 'none' : 'inline';
                 els.loginLink.style.display = 'none';
                 // Проверяем роль админа
                 try {
@@ -292,6 +310,7 @@
             } else {
                 els.authStatus.textContent = 'Вы не вошли. Чтобы добавлять моды — войдите.';
                 els.addBtn.style.display = 'none';
+                els.myModsBtn.style.display = 'none';
                 els.adminBtn.style.display = 'none';
                 els.loginLink.style.display = 'inline';
                 isAdmin = false;
@@ -311,6 +330,42 @@
             els.authStatus.textContent = 'Вы не вошли. Чтобы добавлять моды — войдите через Google.';
             els.loginLink.style.display = 'inline';
             els.addBtn.style.display = 'none';
+        }
+
+        // --- Мои моды ---
+        els.myModsBtn.addEventListener('click', async () => {
+            if (!currentUser) return;
+            els.myModsPanel.style.display = 'block';
+            els.myModsPanel.classList.remove('hidden');
+            await loadMyMods();
+            els.myModsPanel.scrollIntoView({ behavior: 'smooth' });
+        });
+
+        async function loadMyMods() {
+            const list = els.myModsList;
+            list.innerHTML = '<p class="empty">Загрузка…</p>';
+            try {
+                const q = query(collection(db, 'mod_queue'), where('authorId', '==', currentUser.uid), orderBy('createdAt', 'desc'));
+                const snap = await getDocs(q);
+                if (snap.empty) { list.innerHTML = '<p class="empty">Вы пока не добавляли моды.</p>'; return; }
+                list.innerHTML = '';
+                snap.forEach(function (d) {
+                    const m = d.data();
+                    const id = d.id;
+                    const st = m.status || 'pending';
+                    const stCls = st === 'approved' ? 'st-approved' : (st === 'rejected' ? 'st-rejected' : 'st-pending');
+                    const stTxt = st === 'approved' ? 'Одобрен' : (st === 'rejected' ? 'Отклонён' : 'На проверке');
+                    const row = document.createElement('div');
+                    row.className = 'queue-item';
+                    row.innerHTML =
+                        '<div class="q-title">' + m.title + ' <span class="status-pill ' + stCls + '">' + stTxt + '</span></div>' +
+                        '<div class="q-meta">' + (m.version ? 'v' + m.version : '') + ' · ' + (m.target || '') + '</div>' +
+                        '<div class="q-meta">' + (m.desc || '') + '</div>';
+                    list.appendChild(row);
+                });
+            } catch (e) {
+                list.innerHTML = '<p class="empty">Ошибка: ' + e.message + '</p>';
+            }
         }
 
         async function loadMods() {
@@ -417,8 +472,37 @@
             els.adminPanel.style.display = 'block';
             els.adminPanel.classList.remove('hidden');
             await loadQueue();
+            await loadBanned();
             els.adminPanel.scrollIntoView({ behavior: 'smooth' });
         });
+
+        async function loadBanned() {
+            const list = els.bannedList;
+            list.innerHTML = '<p class="empty">Загрузка…</p>';
+            try {
+                const snap = await getDocs(collection(db, 'bans'));
+                if (snap.empty) { list.innerHTML = '<p class="empty">Забаненных пока нет.</p>'; return; }
+                list.innerHTML = '';
+                snap.forEach(function (d) {
+                    const b = d.data();
+                    const id = d.id;
+                    const row = document.createElement('div');
+                    row.className = 'queue-item';
+                    row.innerHTML =
+                        '<div class="q-title">' + (b.email || id) + '</div>' +
+                        '<div class="q-meta">Причина: ' + (b.reason || '—') + '</div>' +
+                        '<div class="q-meta">Дата: ' + (b.bannedAt ? new Date(b.bannedAt).toLocaleString() : '—') + '</div>' +
+                        '<div class="q-btns"><button class="btn btn-sm btn-outline" onclick="window.__unban(\'' + id + '\')">✓ Снять бан</button></div>';
+                    list.appendChild(row);
+                });
+                window.__unban = async function (uid) {
+                    await deleteDoc(doc(db, 'bans', uid));
+                    loadBanned();
+                };
+            } catch (e) {
+                list.innerHTML = '<p class="empty">Ошибка: ' + e.message + '</p>';
+            }
+        }
 
         async function loadQueue() {
             const list = els.queueList;
@@ -435,9 +519,11 @@
                     row.className = 'queue-item';
                     row.innerHTML =
                         '<div class="q-title">' + m.title + '</div>' +
-                        '<div class="q-meta">' + (m.authorName || m.authorEmail) + ' · ' + (m.version ? 'v' + m.version : '') + ' · ' + (m.target) + '</div>' +
+                        '<div class="q-meta">Автор: ' + (m.authorName || '—') + ' (' + (m.authorEmail || '?') + ')</div>' +
+                        '<div class="q-meta">' + (m.version ? 'v' + m.version : '') + ' · ' + (m.target || '') + '</div>' +
                         '<div class="q-meta">' + (m.desc || '') + '</div>' +
                         '<div class="q-btns">' +
+                        (m.fileUrl ? '<a class="btn btn-sm" href="' + m.fileUrl + '" target="_blank" rel="noopener">⬇ Скачать файл</a>' : '<span class="q-meta">Нет ссылки</span>') +
                         '<button class="btn btn-sm" onclick="window.__approve(\'' + id + '\')">✓ Одобрить</button>' +
                         '<button class="btn btn-sm btn-outline" onclick="window.__reject(\'' + id + '\')">✕ Отклонить</button>' +
                         '</div>';
