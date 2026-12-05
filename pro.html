@@ -8,7 +8,7 @@
     // GitHub Pages кеширует HTML на 10 минут — принудительно обновляем страницу
     (function () {
         try {
-            var VERSION = '4';
+            var VERSION = '5';
             var u = new URL(location.href);
             if (u.searchParams.get('v') === VERSION) return;
             if (sessionStorage.getItem('pro_ver') === VERSION) return;
@@ -222,6 +222,7 @@
             Оплата проходит на стороне ЮKassa. Чек приходит на указанную при оплате почту.
             Если что-то пошло не так — вернём деньги.
         </p>
+        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 5</p>
     </div>
 </div>
 
