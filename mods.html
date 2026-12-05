@@ -598,6 +598,18 @@
                 });
                 mods.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
+                // Приватность: почта автора не должна лежать в публичной коллекции модов.
+                // Админ при входе вычищает старые записи (по 25 за раз), свежие уже без почты.
+                if (isAdmin) {
+                    const withEmail = mods.filter(function (m) { return m.authorEmail; });
+                    if (withEmail.length) {
+                        await Promise.all(withEmail.slice(0, 25).map(function (m) {
+                            return updateDoc(doc(db, 'mods', m.id), { authorEmail: '' }).catch(function () {});
+                        }));
+                        withEmail.forEach(function (m) { m.authorEmail = ''; });
+                    }
+                }
+
                 // Актуальные ник и email авторов — только админу (приватность профилей)
                 let emailMap = {};
                 let nameMap = {};
@@ -1001,7 +1013,7 @@
                     await addDoc(collection(db, 'mods'), {
                         title: m.title, desc: m.desc, version: m.version,
                         target: m.target, fileUrl: m.fileUrl,
-                        authorId: m.authorId, authorName: m.authorName, authorEmail: m.authorEmail,
+                        authorId: m.authorId, authorName: m.authorName,
                         createdAt: Date.now(), downloads: 0
                     });
                     const okApprove = await notifyUser(m.authorId, 'approve', 'Ваш мод «' + m.title + '» одобрен и опубликован', m.title);
