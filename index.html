@@ -797,6 +797,7 @@
             flex-wrap: wrap;
         }
         .modal-pro .pro-price { font-size: 1.4rem; font-weight: 800; color: #fbbf24; }
+        .modal-pro.owned .pro-price { color: #4ade80; }
         .modal-pro .pro-note { font-size: 0.9rem; color: #a0aab8; flex: 1; min-width: 200px; }
 
         .download-btn {
@@ -1916,7 +1917,7 @@
             const proOwned = isProOwned(item);
             if (item.proPrice != null) {
                 const box = document.createElement('div');
-                box.className = 'modal-pro';
+                box.className = 'modal-pro' + (proOwned ? ' owned' : '');
                 if (proOwned) {
                     box.innerHTML = '<span class="pro-price">Pro оплачен</span>' +
                         '<span class="pro-note">✅ Pro уже активен на этом аккаунте — повторная оплата не требуется.</span>';
