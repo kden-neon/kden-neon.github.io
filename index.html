@@ -162,6 +162,15 @@
             white-space: nowrap;
         }
 
+        .nav-sep {
+            flex: 0 0 auto;
+            width: 1px;
+            height: 22px;
+            margin: 0 7px;
+            background: rgba(255, 255, 255, 0.16);
+            border-radius: 1px;
+        }
+
         .nav-links a {
             color: #8892a0;
             text-decoration: none;
@@ -1120,10 +1129,11 @@
             </a>
             <div class="nav-links">
                 <a href="#pc">🖥 Для ПК</a>
-                <a href="#games">🎮 Игры</a>
                 <a href="#apps">📱 Приложения</a>
-                <a href="mods.html">🧩 Моды</a>
+                <a href="#games">🎮 Игры</a>
                 <a href="#support">☕ Поддержка</a>
+                <span class="nav-sep" aria-hidden="true"></span>
+                <a href="mods.html">🧩 Моды</a>
                 <span class="nav-notif" id="nav-notif" title="Уведомления" style="cursor:pointer;">🔔 <span id="nav-notif-count" class="nav-notif-badge" style="display:none;">0</span></span>
                 <a href="profile.html" class="nav-profile">👤 Профиль</a>
             </div>
