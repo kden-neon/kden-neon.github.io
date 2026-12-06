@@ -498,6 +498,20 @@
             letter-spacing: 0.03em;
         }
 
+        .exp-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            margin: 2px 0 10px;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            color: #fcd34d;
+            background: rgba(251, 191, 36, 0.1);
+            border: 1px solid rgba(251, 191, 36, 0.35);
+        }
+
         .app-footer {
             display: flex;
             align-items: center;
@@ -1095,8 +1109,9 @@
                 <div>
                     <h2 id="modal-name"></h2>
                     <div class="modal-meta">
-                        <span class="badge" id="modal-badge"></span>
-                        <span class="modal-cat" id="modal-cat"></span>
+                <span class="badge" id="modal-badge"></span>
+                <span class="exp-badge" id="modal-exp" style="display:none;">⚗ Пробная версия</span>
+                <span class="modal-cat" id="modal-cat"></span>
                         <span class="modal-ver" id="modal-ver"></span>
                     </div>
                 </div>
@@ -1648,6 +1663,7 @@
                 (item.modsPage ? '<a class="mods-badge" href="' + modsHref(item) + '" onclick="event.stopPropagation()">🧩 Моды</a>' : '') +
                 '<img src="' + item.icon + '" alt="' + item.name + '" class="app-icon-img" loading="lazy" decoding="async">' +
                 '<div class="app-name">' + item.name + '</div>' +
+                (item.experimental ? '<div class="exp-badge" title="Экспериментальная сборка — возможны ошибки">⚗ Пробная версия</div>' : '') +
                 '<div class="app-desc">' + item.short + '</div>' +
                 priceBlock(item) +
                 '<div class="app-footer">' + badge(st.text, st.className) + '</div>' +
@@ -1737,6 +1753,7 @@
         const modalIcon = document.getElementById('modal-icon');
         const modalName = document.getElementById('modal-name');
         const modalBadge = document.getElementById('modal-badge');
+        const modalExp = document.getElementById('modal-exp');
         const modalCat = document.getElementById('modal-cat');
         const modalVer = document.getElementById('modal-ver');
         const modalDesc = document.getElementById('modal-desc');
@@ -1812,6 +1829,7 @@
             const st = STATUS[item.status] || STATUS.active;
             modalBadge.className = 'badge ' + st.className;
             modalBadge.textContent = st.text;
+            modalExp.style.display = item.experimental ? 'inline-flex' : 'none';
             modalCat.textContent = item.category || '';
             const isPC = item.platform === 'windows' || item.type === 'program';
             let ver = item.version ? (isPC ? 'v' + item.version + ' · Windows' : 'APK ' + item.version) : '';
