@@ -418,6 +418,7 @@
         els.loginLink.addEventListener('click', async () => {
             try {
                 const provider = new GoogleAuthProvider();
+                provider.setCustomParameters({ prompt: 'select_account' });
                 await signInWithPopup(auth, provider);
             } catch (e) { alert('Ошибка входа: ' + e.message); }
         });

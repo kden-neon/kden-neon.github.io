@@ -261,8 +261,9 @@
             authInfo.textContent = '';
         });
 
-        // Вход через Google
+        // Вход через Google (prompt: select_account — всегда даём выбрать аккаунт)
         const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
         document.getElementById('google-btn').addEventListener('click', async () => {
             authErr.textContent = '';
             try {
