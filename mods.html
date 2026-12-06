@@ -379,7 +379,7 @@
             els.tabs.innerHTML = '';
             const all = document.createElement('button');
             all.className = 'tab' + (currentTarget === 'all' ? ' active' : '');
-            all.innerHTML = '<span class="tab-ico" aria-hidden="true">🗂</span><span>Все</span>';
+            all.innerHTML = '<span class="tab-ico" aria-hidden="true">🧩</span><span>Все</span>';
             all.onclick = function () { currentTarget = 'all'; renderTabs(); renderModsList(); };
             els.tabs.appendChild(all);
             PC_TARGETS.forEach(function (t) {
