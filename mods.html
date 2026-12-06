@@ -195,6 +195,29 @@
                 <button class="btn btn-outline" id="cancel-add">Отмена</button>
             </div>
 
+            <!-- Форма редактирования мода -->
+            <div id="edit-form" class="hidden" style="display:none;">
+                <div class="divider"></div>
+                <h1 style="font-size:1.2rem;">Редактировать мод</h1>
+                <p class="q-meta" style="margin-bottom:10px;">Изменения уйдут на модерацию и появятся в публикации только после одобрения.</p>
+                <label>Программа / игра (для чего мод)</label>
+                <select id="edit-target"></select>
+                <label>Название мода</label>
+                <input type="text" id="edit-title" autocomplete="off">
+                <label>Версия мода</label>
+                <input type="text" id="edit-version" placeholder="Например: 1.0" autocomplete="off">
+                <label>Поддерживаемая версия программы</label>
+                <input type="text" id="edit-appversion" placeholder="Например: 1.0.0 (пусто — подходит для всех)" autocomplete="off">
+                <label>Описание</label>
+                <textarea id="edit-desc" placeholder="Что делает мод, как установить..."></textarea>
+                <label>Ссылка на файл мода (Google Диск, Облако Mail и т.п.)</label>
+                <input type="url" id="edit-file" placeholder="https://..." autocomplete="off">
+                <div class="err" id="edit-err"></div>
+                <div class="info" id="edit-info"></div>
+                <button class="btn" id="edit-save">Сохранить и отправить на модерацию</button>
+                <button class="btn btn-outline" id="edit-cancel">Отмена</button>
+            </div>
+
             <!-- Очередь модерации (для админа) -->
             <div id="admin-panel" class="hidden" style="display:none;">
                 <div class="divider"></div>
@@ -266,9 +289,11 @@
             tabs: document.getElementById('mod-tabs'),
             list: document.getElementById('mods-list'),
             addForm: document.getElementById('add-form'),
+            editForm: document.getElementById('edit-form'),
             adminPanel: document.getElementById('admin-panel'),
             myModsPanel: document.getElementById('my-mods-panel'),
             modTarget: document.getElementById('mod-target'),
+            editTarget: document.getElementById('edit-target'),
             queueList: document.getElementById('queue-list'),
             myModsList: document.getElementById('my-mods-list'),
             bannedList: document.getElementById('banned-list'),
@@ -336,11 +361,14 @@
         }
 
         function renderTargets() {
-            PC_TARGETS.forEach(function (t) {
-                const o = document.createElement('option');
-                o.value = t.id;
-                o.textContent = t.name;
-                els.modTarget.appendChild(o);
+            [els.modTarget, els.editTarget].forEach(function (sel) {
+                if (!sel || sel.options.length) return;
+                PC_TARGETS.forEach(function (t) {
+                    const o = document.createElement('option');
+                    o.value = t.id;
+                    o.textContent = t.name;
+                    sel.appendChild(o);
+                });
             });
         }
 
@@ -475,7 +503,8 @@
                     const stCls = st === 'approved' ? 'st-approved' : (st === 'rejected' || st === 'deleted' ? 'st-rejected' : 'st-pending');
                     const stTxt = st === 'approved' ? 'Одобрен и опубликован'
                         : (st === 'rejected' ? 'Отклонён'
-                        : (st === 'deleted' ? 'Удалён модератором' : 'На проверке'));
+                        : (st === 'deleted' ? 'Удалён модератором'
+                        : (m.isEdit ? 'Обновление на проверке' : 'На проверке')));
                     const date = m.createdAt ? new Date(m.createdAt).toLocaleString('ru-RU') : '';
                     const reasonBlock = (st === 'rejected' || st === 'deleted') && (m.rejectReason || m.reason)
                         ? '<div class="q-meta" style="color:#ffb4b4;">Причина: ' + escHtml(m.rejectReason || m.reason) + '</div>'
@@ -487,7 +516,9 @@
                         '<div class="q-meta">' + versionsLine(m) + (m.target ? ' · ' + escHtml(m.target) : '') + (date ? ' · ' + date : '') + '</div>' +
                         '<div class="q-meta">' + escHtml(m.desc || '') + '</div>' +
                         reasonBlock +
-                        '<div class="q-btns"><button class="btn btn-sm btn-outline" onclick="window.__deleteMyMod(\'' + m.id + '\')">🗑 Удалить</button></div>';
+                        '<div class="q-btns">' +
+                        (st !== 'deleted' ? '<button class="btn btn-sm btn-outline" onclick="window.__editMyMod(\'' + m.id + '\')">✏️ Редактировать</button>' : '') +
+                        '<button class="btn btn-sm btn-outline" onclick="window.__deleteMyMod(\'' + m.id + '\')">🗑 Удалить</button></div>';
                     list.appendChild(row);
                 });
                 window.__deleteMyMod = async function (id) {
@@ -518,6 +549,121 @@
                 list.innerHTML = '<p class="empty">Ошибка: ' + e.message + '</p>';
             }
         }
+
+        // --- Редактирование мода (изменения проходят модерацию) ---
+        let editCtx = null;
+
+        async function findPublishedModId(m) {
+            const snap = await getDocs(query(collection(db, 'mods'), where('authorId', '==', currentUser.uid)));
+            let byUrl = '', byTitle = '';
+            snap.forEach(function (d) {
+                const p = d.data();
+                if (!byUrl && m.fileUrl && p.fileUrl === m.fileUrl) byUrl = d.id;
+                if (!byTitle && m.title && p.title === m.title) byTitle = d.id;
+            });
+            return byUrl || byTitle || '';
+        }
+
+        window.__editMyMod = async function (id) {
+            if (!currentUser) { alert('Сначала войдите'); return; }
+            try {
+                const snap = await getDoc(doc(db, 'mod_queue', id));
+                if (!snap.exists()) { alert('Мод не найден'); return; }
+                const m = snap.data();
+                if (m.authorId !== currentUser.uid) return;
+                const st = m.status || 'pending';
+                if (st === 'deleted') return;
+                let editOf = '';
+                if (st === 'approved') {
+                    editOf = await findPublishedModId(m);
+                    if (!editOf) { alert('Опубликованный мод не найден. Возможно, он уже удалён.'); return; }
+                }
+                editCtx = { queueId: id, editOf: editOf, status: st };
+                renderTargets();
+                document.getElementById('edit-target').value = m.target || PC_TARGETS[0].id;
+                document.getElementById('edit-title').value = m.title || '';
+                document.getElementById('edit-version').value = m.version || '';
+                document.getElementById('edit-appversion').value = m.appVersion || '';
+                document.getElementById('edit-desc').value = m.desc || '';
+                document.getElementById('edit-file').value = m.fileUrl || '';
+                document.getElementById('edit-err').textContent = '';
+                document.getElementById('edit-info').textContent = '';
+                els.addForm.style.display = 'none';
+                els.editForm.style.display = 'block';
+                els.editForm.classList.remove('hidden');
+                els.editForm.scrollIntoView({ behavior: 'smooth' });
+            } catch (e) {
+                alert('Ошибка: ' + e.message);
+            }
+        };
+
+        document.getElementById('edit-cancel').addEventListener('click', function () {
+            els.editForm.style.display = 'none';
+            editCtx = null;
+        });
+
+        document.getElementById('edit-save').addEventListener('click', async function () {
+            if (!currentUser || !editCtx) { alert('Сначала войдите'); return; }
+            const err = document.getElementById('edit-err');
+            const info = document.getElementById('edit-info');
+            err.textContent = ''; info.textContent = '';
+            const target = document.getElementById('edit-target').value;
+            const title = document.getElementById('edit-title').value.trim();
+            const version = document.getElementById('edit-version').value.trim();
+            const appVersion = document.getElementById('edit-appversion').value.trim();
+            const desc = document.getElementById('edit-desc').value.trim();
+            const fileUrl = document.getElementById('edit-file').value.trim();
+            if (!target) { err.textContent = 'Выберите программу/игру'; return; }
+            if (!title) { err.textContent = 'Введите название мода'; return; }
+            if (!desc) { err.textContent = 'Введите описание мода'; return; }
+            if (!fileUrl) { err.textContent = 'Вставьте ссылку на файл мода'; return; }
+            if (!/^https?:\/\//i.test(fileUrl)) { err.textContent = 'Ссылка должна начинаться с http:// или https://'; return; }
+
+            const fields = { title: title, desc: desc, version: version, appVersion: appVersion, target: target, fileUrl: fileUrl };
+            const btn = this;
+            btn.disabled = true;
+            info.textContent = 'Сохранение…';
+            try {
+                if (editCtx.status === 'approved' && editCtx.editOf) {
+                    // Опубликованный мод: создаём (или дополняем) заявку-обновление, сам мод не трогаем
+                    const rq = query(collection(db, 'mod_queue'), where('editOf', '==', editCtx.editOf), where('authorId', '==', currentUser.uid), where('status', '==', 'pending'));
+                    const rs = await getDocs(rq);
+                    if (!rs.empty) {
+                        await updateDoc(doc(db, 'mod_queue', rs.docs[0].id), Object.assign({}, fields, { updatedAt: Date.now() }));
+                    } else {
+                        await addDoc(collection(db, 'mod_queue'), Object.assign({}, fields, {
+                            authorId: currentUser.uid,
+                            authorName: myName || currentUser.displayName || currentUser.email,
+                            authorEmail: currentUser.email,
+                            status: 'pending',
+                            isEdit: true,
+                            editOf: editCtx.editOf,
+                            editSourceId: editCtx.queueId,
+                            createdAt: Date.now()
+                        }));
+                    }
+                    info.textContent = 'Обновление отправлено на модерацию! После одобрения мод в публикации обновится.';
+                } else {
+                    // Мод ещё не опубликован — правим заявку и возвращаем на проверку
+                    await updateDoc(doc(db, 'mod_queue', editCtx.queueId), Object.assign({}, fields, {
+                        status: 'pending',
+                        rejectReason: '',
+                        reason: '',
+                        updatedAt: Date.now()
+                    }));
+                    info.textContent = 'Изменения сохранены и отправлены на модерацию!';
+                }
+                els.editForm.style.display = 'none';
+                editCtx = null;
+                els.myModsPanel.style.display = 'block';
+                els.myModsPanel.classList.remove('hidden');
+                await loadMyMods();
+                els.myModsPanel.scrollIntoView({ behavior: 'smooth' });
+            } catch (e) {
+                err.textContent = 'Ошибка: ' + e.message;
+            }
+            btn.disabled = false;
+        });
 
         let allModsCache = [];
         let nameCache = {};
@@ -1004,10 +1150,11 @@
                     const id = m.id;
                     const authorName = nameMap[m.authorId] || m.authorName || '—';
                     const safeFile = /^https?:\/\//i.test(m.fileUrl || '') ? escHtml(m.fileUrl) : '';
+                    const editBadge = m.isEdit ? ' <span class="status-pill st-pending">✏️ Обновление</span>' : '';
                     const row = document.createElement('div');
                     row.className = 'queue-item';
                     row.innerHTML =
-                        '<div class="q-title">' + escHtml(m.title) + '</div>' +
+                        '<div class="q-title">' + escHtml(m.title) + editBadge + '</div>' +
                         '<div class="q-meta">Автор: ' + escHtml(authorName) + ' (' + escHtml(m.authorEmail || '?') + ')</div>' +
                         '<div class="q-meta">' + versionsLine(m) + (m.target ? ' · ' + escHtml(m.target) : '') + '</div>' +
                         '<div class="q-meta">' + escHtml(m.desc || '') + '</div>' +
@@ -1022,13 +1169,45 @@
                     const ref = doc(db, 'mod_queue', id);
                     const snap = await getDoc(ref);
                     const m = snap.data();
+                    const fields = {
+                        title: m.title, desc: m.desc, version: m.version || '', appVersion: m.appVersion || '',
+                        target: m.target, fileUrl: m.fileUrl
+                    };
+                    // Обновление уже опубликованного мода: правим существующую публикацию
+                    if (m.isEdit && m.editOf) {
+                        const targetRef = doc(db, 'mods', m.editOf);
+                        const targetSnap = await getDoc(targetRef);
+                        if (targetSnap.exists()) {
+                            await updateDoc(targetRef, Object.assign({}, fields, { updatedAt: Date.now() }));
+                        } else {
+                            await addDoc(collection(db, 'mods'), Object.assign({}, fields, {
+                                authorId: m.authorId, authorName: m.authorName,
+                                createdAt: Date.now(), downloads: 0
+                            }));
+                        }
+                        // Синхронизируем исходную заявку автора, чтобы «Мои моды» показывали новые данные
+                        if (m.editSourceId) {
+                            try {
+                                const srcRef = doc(db, 'mod_queue', m.editSourceId);
+                                const srcSnap = await getDoc(srcRef);
+                                if (srcSnap.exists()) {
+                                    await updateDoc(srcRef, Object.assign({}, fields, { status: 'approved', updatedAt: Date.now() }));
+                                }
+                            } catch (e) {
+                                console.warn('Не удалось обновить исходную заявку:', e);
+                            }
+                        }
+                        await deleteDoc(ref);
+                        const okEdit = await notifyUser(m.authorId, 'approve', 'Обновление мода «' + m.title + '» одобрено и опубликовано', m.title);
+                        if (!okEdit) alert('Обновление одобрено, но уведомление автору не отправилось.');
+                        loadQueue(); loadMods();
+                        return;
+                    }
                     await updateDoc(ref, { status: 'approved' });
-                    await addDoc(collection(db, 'mods'), {
-                        title: m.title, desc: m.desc, version: m.version, appVersion: m.appVersion || '',
-                        target: m.target, fileUrl: m.fileUrl,
+                    await addDoc(collection(db, 'mods'), Object.assign({}, fields, {
                         authorId: m.authorId, authorName: m.authorName,
                         createdAt: Date.now(), downloads: 0
-                    });
+                    }));
                     const okApprove = await notifyUser(m.authorId, 'approve', 'Ваш мод «' + m.title + '» одобрен и опубликован', m.title);
                     if (!okApprove) alert('Мод одобрен, но уведомление автору не отправилось.\nПроверьте правила Firestore: коллекция notifications (allow read, write: if request.auth != null).');
                     loadQueue(); loadMods();
