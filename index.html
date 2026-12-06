@@ -486,6 +486,20 @@
             text-decoration: line-through;
         }
 
+        .pro-owned {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0 0 12px;
+            padding: 5px 12px;
+            border-radius: 20px;
+            background: rgba(74, 222, 128, 0.12);
+            border: 1px solid rgba(74, 222, 128, 0.35);
+            color: #4ade80;
+            font-size: 0.78rem;
+            font-weight: 700;
+        }
+
         .pro-hot {
             font-size: 0.72rem;
             font-weight: 800;
@@ -578,6 +592,13 @@
             padding: 9px 14px;
         }
         .card-btn.pro:hover { border-color: rgba(168,85,247,0.5); color: #e9d5ff; background: rgba(168,85,247,0.08); }
+        .card-btn.pro.owned {
+            background: rgba(74, 222, 128, 0.12);
+            border: 1px solid rgba(74, 222, 128, 0.35);
+            color: #4ade80;
+            cursor: default;
+            pointer-events: none;
+        }
 
         /* Кнопка «Моды» в углу карточки */
         .mods-badge {
@@ -807,6 +828,17 @@
             border-color: rgba(168,85,247,0.5);
             background: rgba(168,85,247,0.08);
         }
+        .download-btn.owned {
+            background: rgba(74, 222, 128, 0.12);
+            border: 1px solid rgba(74, 222, 128, 0.35);
+            color: #4ade80;
+            font-weight: 700;
+            font-size: 0.95rem;
+            padding: 11px 22px;
+            box-shadow: none;
+            cursor: default;
+        }
+        .download-btn.owned:hover { transform: none; box-shadow: none; }
 
         /* ===== Donate ===== */
         .donate-section {
@@ -1129,7 +1161,7 @@
         </div>
     </div>
 
-    <script src="data.js?v=7"></script>
+    <script src="data.js?v=8"></script>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
@@ -1209,7 +1241,24 @@
             }
         }
 
+        async function loadProApps(user) {
+            window.__proApps = {};
+            if (user) {
+                try {
+                    const snap = await getDocs(collection(db, 'users', user.uid, 'proApps'));
+                    snap.forEach(function (d) {
+                        const p = d.data();
+                        if (p && p.active) window.__proApps[d.id] = true;
+                    });
+                } catch (e) {
+                    console.warn('Не удалось загрузить Pro:', e);
+                }
+            }
+            try { if (typeof rerenderCatalog === 'function') rerenderCatalog(); } catch (e) {}
+        }
+
         onAuthStateChanged(auth, function (user) {
+            loadProApps(user);
             if (user) {
                 // Посчитать непрочитанные для бейджа
                 getDocs(query(collection(db, 'notifications'), where('uid', '==', user.uid))).then(function (snap) {
@@ -1639,10 +1688,15 @@
             return item.modsPage + (item.modsTarget ? '?target=' + encodeURIComponent(item.modsTarget) : '');
         }
 
+        function isProOwned(item) {
+            return !!(item && item.proAppId && window.__proApps && window.__proApps[item.proAppId]);
+        }
+
         function card(item) {
             const st = STATUS[item.status] || STATUS.active;
             const disabled = item.status === 'removed' || item.status === 'soon';
             const clickable = disabled ? '' : 'onclick="openByName(\'' + item.name + '\')"';
+            const proOwned = isProOwned(item);
 
 // Кнопки-действия: скачивание — главное, Pro — второстепенное
             let actions = '';
@@ -1656,7 +1710,11 @@
                 actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
             }
             if (item.proPage) {
-                actions += '<a class="card-btn pro" href="' + item.proPage + '?v=13" onclick="event.stopPropagation()">💳 Pro — ' + item.proPrice + ' ₽</a>';
+                if (proOwned) {
+                    actions += '<span class="card-btn pro owned" title="Pro уже оплачен на этом аккаунте">✅ Pro оплачен</span>';
+                } else {
+                    actions += '<a class="card-btn pro" href="' + item.proPage + '?v=14" onclick="event.stopPropagation()">💳 Pro — ' + item.proPrice + ' ₽</a>';
+                }
             }
 
             return '<div class="app-card status-' + item.status + '" data-name="' + item.name + '" ' + clickable + '>' +
@@ -1666,6 +1724,7 @@
                 (item.experimental ? '<div class="exp-badge" title="Экспериментальная сборка — возможны ошибки">⚗ Пробная версия</div>' : '') +
                 '<div class="app-desc">' + item.short + '</div>' +
                 priceBlock(item) +
+                (proOwned ? '<div class="pro-owned">✅ Pro оплачен</div>' : '') +
                 '<div class="app-footer">' + badge(st.text, st.className) + '</div>' +
                 '<div class="card-actions">' + actions + '</div>' +
                 '</div>';
@@ -1854,12 +1913,18 @@
 
             // Pro-блок
             modalPro.innerHTML = '';
+            const proOwned = isProOwned(item);
             if (item.proPrice != null) {
                 const box = document.createElement('div');
                 box.className = 'modal-pro';
-                box.innerHTML = '<span class="pro-price">Pro — ' + item.proPrice + ' ₽</span>' +
-                    (item.proOldPrice ? '<span class="pro-old">' + item.proOldPrice + ' ₽</span>' : '') +
-                    '<span class="pro-note">Оплата на сайте, Pro привязывается к аккаунту KDen Neon. Приложение скачивается бесплатно.</span>';
+                if (proOwned) {
+                    box.innerHTML = '<span class="pro-price">Pro оплачен</span>' +
+                        '<span class="pro-note">✅ Pro уже активен на этом аккаунте — повторная оплата не требуется.</span>';
+                } else {
+                    box.innerHTML = '<span class="pro-price">Pro — ' + item.proPrice + ' ₽</span>' +
+                        (item.proOldPrice ? '<span class="pro-old">' + item.proOldPrice + ' ₽</span>' : '') +
+                        '<span class="pro-note">Оплата на сайте, Pro привязывается к аккаунту KDen Neon. Приложение скачивается бесплатно.</span>';
+                }
                 modalPro.appendChild(box);
             }
 
@@ -1903,11 +1968,18 @@
                 btns.appendChild(a);
             }
             if (item.proPage) {
-                const a = document.createElement('a');
-                a.className = 'download-btn secondary';
-                a.href = item.proPage + '?v=13';
-                a.textContent = '💳 Pro — ' + item.proPrice + ' ₽';
-                btns.appendChild(a);
+                if (proOwned) {
+                    const s = document.createElement('span');
+                    s.className = 'download-btn owned';
+                    s.textContent = '✅ Pro оплачен';
+                    btns.appendChild(s);
+                } else {
+                    const a = document.createElement('a');
+                    a.className = 'download-btn secondary';
+                    a.href = item.proPage + '?v=14';
+                    a.textContent = '💳 Pro — ' + item.proPrice + ' ₽';
+                    btns.appendChild(a);
+                }
             }
             modalDownload.appendChild(btns);
             overlay.classList.add('open');

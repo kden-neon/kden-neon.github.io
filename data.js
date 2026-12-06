@@ -276,6 +276,7 @@ const PC_PROJECTS = [
         proPrice: 149,
         proOldPrice: 199,
         proPage: "pro.html",
+        proAppId: "cursor-buddy",
         experimental: true,
         mods: [],
         modsPage: "mods.html",

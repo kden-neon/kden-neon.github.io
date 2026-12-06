@@ -8,7 +8,7 @@
     // GitHub Pages кеширует HTML на 10 минут — принудительно обновляем страницу
     (function () {
         try {
-            var VERSION = '13';
+            var VERSION = '14';
             var u = new URL(location.href);
             if (u.searchParams.get('v') === VERSION) return;
             if (sessionStorage.getItem('pro_ver') === VERSION) return;
@@ -245,7 +245,7 @@
             Оплата проходит на стороне ЮKassa. Чек приходит на указанную при оплате почту.
             Если что-то пошло не так — вернём деньги.
         </p>
-        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 13</p>
+        <p class="muted" style="opacity: 0.45; margin-top: 6px;">сборка 14</p>
     </div>
 </div>
 
@@ -455,11 +455,28 @@
         }, true);
     }
 
-    onAuthStateChanged(auth, function (user) {
+    // Уже оплаченный Pro: скрываем форму и показываем пометку
+    function showProOwned(user) {
+        if (gate) gate.style.display = 'none';
+        if (form) form.style.display = 'none';
+        let box = document.getElementById('pro-owned-box');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'pro-owned-box';
+            box.style.cssText = 'margin:20px 0;padding:18px 22px;border-radius:14px;background:rgba(74,222,128,0.1);border:1px solid rgba(74,222,128,0.35);color:#4ade80;font-weight:600;line-height:1.5;';
+            const anchor = form ? form.parentNode : document.querySelector('.container');
+            if (anchor) anchor.insertBefore(box, form || null);
+        }
+        const mail = String(user.email || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        box.innerHTML = '✅ Pro уже оплачен' + (mail ? ' для <b>' + mail + '</b>' : '') + '. Повторная оплата не нужна — Pro включён в программе Cursor Buddy.';
+        box.style.display = 'block';
+    }
+
+    onAuthStateChanged(auth, async function (user) {
         if (paid) return;
         if (user) {
             if (gate) gate.style.display = 'none';
-            if (form) form.style.display = '';
+            if (form) form.style.display = 'none';
             if (acc) {
                 acc.style.display = 'block';
                 const mail = String(user.email || '');
@@ -473,6 +490,17 @@
             }
             setPaymentDescription();
             checkEmailMismatch(user);
+            // Проверяем, не оплачен ли Pro уже на этом аккаунте
+            try {
+                const ps = await getDoc(doc(db, 'users', user.uid, 'proApps', 'cursor-buddy'));
+                if (ps.exists() && ps.data().active) {
+                    showProOwned(user);
+                    return;
+                }
+            } catch (e) {
+                console.warn('Не удалось проверить Pro:', e);
+            }
+            if (form) form.style.display = '';
         } else {
             if (gate) gate.style.display = 'block';
             if (form) form.style.display = 'none';
