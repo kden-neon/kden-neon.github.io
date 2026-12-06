@@ -377,13 +377,13 @@
             const all = document.createElement('button');
             all.className = 'tab' + (currentTarget === 'all' ? ' active' : '');
             all.textContent = 'Все';
-            all.onclick = function () { currentTarget = 'all'; renderTabs(); loadMods(); };
+            all.onclick = function () { currentTarget = 'all'; renderTabs(); renderModsList(); };
             els.tabs.appendChild(all);
             PC_TARGETS.forEach(function (t) {
                 const b = document.createElement('button');
                 b.className = 'tab' + (currentTarget === t.id ? ' active' : '');
                 b.textContent = t.name + ' (' + t.type + ')';
-                b.onclick = function () { currentTarget = t.id; renderTabs(); loadMods(); };
+                b.onclick = function () { currentTarget = t.id; renderTabs(); renderModsList(); };
                 els.tabs.appendChild(b);
             });
         }
@@ -540,7 +540,7 @@
                             await Promise.all(toDel.map(function (pid) { return deleteDoc(doc(db, 'mods', pid)); }));
                         }
                         await loadMyMods();
-                        loadMods();
+                        loadMods(true);
                     } catch (e) {
                         alert('Ошибка: ' + e.message);
                     }
@@ -693,57 +693,103 @@
                 email.indexOf(q) !== -1;
         }
 
+        let lastModsHtml = '';
+
         function renderModsList() {
             const list = document.getElementById('mods-list');
+            let html;
             if (!allModsCache.length) {
-                list.innerHTML = '<p class="empty">Модов пока нет. Вы можете стать первым, кто добавит!</p>';
-                return;
+                html = '<p class="empty">Модов пока нет. Вы можете стать первым, кто добавит!</p>';
+            } else {
+                const mods = allModsCache.filter(function (m) {
+                    if (currentTarget !== 'all' && m.target !== currentTarget) return false;
+                    return modMatchesSearch(m);
+                });
+                if (!mods.length) {
+                    html = searchTerm
+                        ? '<p class="empty">Ничего не найдено по запросу «' + escHtml(searchTerm) + '».</p>'
+                        : '<p class="empty">В этой категории пока нет модов.</p>';
+                } else {
+                    html = mods.map(function (m) {
+                        const email = m.authorEmail || emailCache[m.authorId] || '';
+                        const authorName = nameCache[m.authorId] || m.authorName || 'Аноним';
+                        const isOwner = currentUser && (m.authorId === currentUser.uid);
+                        const notOwner = currentUser && !isOwner;
+                        const authorLine = isAdmin
+                            ? '<div class="mod-author">Автор: ' + escHtml(authorName) + (email ? ' (' + escHtml(email) + ')' : '') + '</div>'
+                            : '<div class="mod-author">Автор: ' + escHtml(authorName) + '</div>';
+                        const safeUrl = /^https?:\/\//i.test(m.fileUrl || '') ? escHtml(m.fileUrl) : '';
+                        return '<div class="mod-card" data-author-uid="' + escHtml(m.authorId || '') + '">' +
+                            '<div style="flex:1">' +
+                            '<div class="mod-title">' + escHtml(m.title) + '</div>' +
+                            '<div class="mod-meta">' + versionsLine(m) + '</div>' +
+                            '<div class="mod-desc">' + escHtml(m.desc) + '</div>' +
+                            authorLine +
+                            '</div>' +
+                            '<div class="mod-actions">' +
+                            (safeUrl ? '<a class="btn btn-sm" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" download>⬇ Скачать</a>' : '') +
+                            (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\')">⛔ В бан</button>' : '') +
+                            (isOwner || isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delOwnerMod(\'' + m.id + '\',\'' + (m.authorId || '') + '\')">🗑 Удалить</button>' : '') +
+                            (notOwner ? '<button class="btn btn-sm btn-outline" onclick="window.__report(\'' + m.id + '\')">🚩 Пожаловаться</button>' : '') +
+                            '</div>' +
+                            '</div>';
+                    }).join('');
+                }
             }
-            const mods = allModsCache.filter(modMatchesSearch);
-            if (!mods.length) {
-                list.innerHTML = '<p class="empty">Ничего не найдено по запросу «' + escHtml(searchTerm) + '».</p>';
-                return;
+            if (html !== lastModsHtml) {
+                list.innerHTML = html;
+                lastModsHtml = html;
             }
-            list.innerHTML = mods.map(function (m) {
-                const email = m.authorEmail || emailCache[m.authorId] || '';
-                const authorName = nameCache[m.authorId] || m.authorName || 'Аноним';
-                const isOwner = currentUser && (m.authorId === currentUser.uid);
-                const notOwner = currentUser && !isOwner;
-                const authorLine = isAdmin
-                    ? '<div class="mod-author">Автор: ' + escHtml(authorName) + (email ? ' (' + escHtml(email) + ')' : '') + '</div>'
-                    : '<div class="mod-author">Автор: ' + escHtml(authorName) + '</div>';
-                const safeUrl = /^https?:\/\//i.test(m.fileUrl || '') ? escHtml(m.fileUrl) : '';
-                return '<div class="mod-card" data-author-uid="' + escHtml(m.authorId || '') + '">' +
-                    '<div style="flex:1">' +
-                    '<div class="mod-title">' + escHtml(m.title) + '</div>' +
-                    '<div class="mod-meta">' + versionsLine(m) + '</div>' +
-                    '<div class="mod-desc">' + escHtml(m.desc) + '</div>' +
-                    authorLine +
-                    '</div>' +
-                    '<div class="mod-actions">' +
-                    (safeUrl ? '<a class="btn btn-sm" href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" download>⬇ Скачать</a>' : '') +
-                    (isAdmin && m.authorId ? '<button class="btn btn-sm btn-outline" onclick="window.__banByMod(\'' + m.authorId + '\')">⛔ В бан</button>' : '') +
-                    (isOwner || isAdmin ? '<button class="btn btn-sm btn-outline" onclick="window.__delOwnerMod(\'' + m.id + '\',\'' + (m.authorId || '') + '\')">🗑 Удалить</button>' : '') +
-                    (notOwner ? '<button class="btn btn-sm btn-outline" onclick="window.__report(\'' + m.id + '\')">🚩 Пожаловаться</button>' : '') +
-                    '</div>' +
-                    '</div>';
-            }).join('');
         }
 
-        async function loadMods() {
-            // Моды в очереди/опубликованные
-            const list = document.getElementById('mods-list');
-            list.innerHTML = '<p class="empty">Загрузка модов…</p>';
+        // Локальный кеш модов: мгновенный показ при следующем входе
+        const MODS_CACHE_KEY = 'kden_mods_cache_v1';
+
+        function readModsCache() {
             try {
-                let q;
-                if (currentTarget === 'all') {
-                    q = collection(db, 'mods');
-                } else {
-                    q = query(collection(db, 'mods'), where('target', '==', currentTarget));
+                const raw = localStorage.getItem(MODS_CACHE_KEY);
+                if (!raw) return null;
+                const data = JSON.parse(raw);
+                if (!data || !Array.isArray(data.mods)) return null;
+                return data;
+            } catch (e) { return null; }
+        }
+
+        function saveModsCache(mods) {
+            try {
+                // Почту авторов в кеш не кладём — она не публичная
+                const clean = mods.map(function (m) {
+                    return {
+                        id: m.id, title: m.title, desc: m.desc,
+                        version: m.version || '', appVersion: m.appVersion || '',
+                        target: m.target || '', fileUrl: m.fileUrl || '',
+                        authorId: m.authorId || '', authorName: m.authorName || '',
+                        createdAt: m.createdAt || 0, updatedAt: m.updatedAt || 0,
+                        downloads: m.downloads || 0
+                    };
+                });
+                localStorage.setItem(MODS_CACHE_KEY, JSON.stringify({ ts: Date.now(), mods: clean }));
+            } catch (e) {}
+        }
+
+        async function loadMods(force) {
+            const list = document.getElementById('mods-list');
+            // 1. Сразу показываем сохранённые моды, не дожидаясь сети
+            if (!force) {
+                const cached = readModsCache();
+                if (cached && cached.mods.length) {
+                    allModsCache = cached.mods;
+                    renderModsList();
+                } else if (!allModsCache.length) {
+                    list.innerHTML = '<p class="empty">Загрузка модов…</p>';
                 }
-                const snap = await getDocs(q);
+            }
+            try {
+                // 2. Сверяемся с сервером: один запрос, вкладки и поиск фильтруются на клиенте
+                const snap = await getDocs(collection(db, 'mods'));
                 if (snap.empty) {
                     allModsCache = []; nameCache = {}; emailCache = {};
+                    saveModsCache([]);
                     renderModsList();
                     return;
                 }
@@ -789,6 +835,7 @@
                 allModsCache = mods;
                 nameCache = nameMap;
                 emailCache = emailMap;
+                saveModsCache(mods);
                 renderModsList();
                 window.__delOwnerMod = async function (id, authorId) {
                     // Админ или владелец. Если админ удаляет чужой мод — запрашиваем причину.
@@ -830,7 +877,7 @@
                             } catch (e) { console.warn('Не удалось обновить заявку:', e); }
                             await notifyUser(authorId, 'delete', 'Ваш мод «' + (mm && mm.title ? mm.title : '') + '» удалён модератором. Причина: ' + reason, mm ? mm.title : '');
                         }
-                        loadMods();
+                        loadMods(true);
                     } catch (e) {
                         alert('Ошибка: ' + e.message);
                     }
@@ -863,7 +910,7 @@
                     if (reason === null) return; // отменено
                     try {
                         await deleteDoc(doc(db, 'mods', id));
-                        loadMods();
+                        loadMods(true);
                     } catch (e) { alert('Ошибка: ' + e.message); }
                 };
                 window.__banByMod = async function (uid) {
