@@ -1641,7 +1641,7 @@
                 actions += '<a class="card-btn rustore" href="' + item.ruStore + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">📲 Скачать в RuStore</a>';
             }
             if (item.proPage) {
-                actions += '<a class="card-btn pro" href="' + item.proPage + '?v=10" onclick="event.stopPropagation()">💳 Pro — ' + item.proPrice + ' ₽</a>';
+                actions += '<a class="card-btn pro" href="' + item.proPage + '?v=11" onclick="event.stopPropagation()">💳 Pro — ' + item.proPrice + ' ₽</a>';
             }
 
             return '<div class="app-card status-' + item.status + '" data-name="' + item.name + '" ' + clickable + '>' +
@@ -1887,7 +1887,7 @@
             if (item.proPage) {
                 const a = document.createElement('a');
                 a.className = 'download-btn secondary';
-                a.href = item.proPage + '?v=10';
+                a.href = item.proPage + '?v=11';
                 a.textContent = '💳 Pro — ' + item.proPrice + ' ₽';
                 btns.appendChild(a);
             }
@@ -1934,14 +1934,16 @@
 
         /* ---------- Подсветка активной секции при прокрутке ---------- */
         const navLinks = document.querySelectorAll('.nav-links a');
-        const navSections = ['apps', 'games', 'support'].map(function (id) {
-            return document.getElementById(id);
-        });
-        window.addEventListener('scroll', function () {
-            const pos = window.scrollY + 120;
-            let current = 'apps';
+        const navSections = ['pc', 'games', 'apps', 'support']
+            .map(function (id) { return document.getElementById(id); })
+            .filter(Boolean)
+            .sort(function (a, b) { return a.offsetTop - b.offsetTop; });
+
+        function updateNavActive() {
+            const pos = window.scrollY + 140;
+            let current = navSections.length ? navSections[0].id : '';
             navSections.forEach(function (sec) {
-                if (sec && pos >= sec.offsetTop) current = sec.id;
+                if (pos >= sec.offsetTop) current = sec.id;
             });
             const foot = document.querySelector('footer');
             if (foot && window.scrollY + window.innerHeight >= document.body.scrollHeight - 60) current = 'support';
@@ -1950,7 +1952,11 @@
                 a.style.color = active ? '#00e5ff' : '';
                 a.style.background = active ? 'rgba(0,229,255,0.12)' : '';
             });
-        });
+        }
+
+        window.addEventListener('scroll', updateNavActive);
+        window.addEventListener('resize', updateNavActive);
+        updateNavActive();
 
         /* ---------- Частицы ---------- */
         const colors = ['#00e5ff', '#a855f7', '#7c3aed', '#00b3d9'];

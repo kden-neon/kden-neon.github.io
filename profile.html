@@ -613,7 +613,10 @@
                 await loadProfile(user);
                 // Возврат на страницу оплаты после входа
                 const next = new URLSearchParams(location.search).get('next');
-                if (next === 'pro') location.href = 'pro.html';
+                if (next === 'pro') {
+                    const email = new URLSearchParams(location.search).get('email') || '';
+                    location.href = 'pro.html' + (email ? '?email=' + encodeURIComponent(email) : '');
+                }
             } else {
                 clearInterval(window.__verifyTimer);
                 loadingPanel.classList.add('hidden');
