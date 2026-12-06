@@ -260,10 +260,10 @@ const PC_PROJECTS = [
         platform: "windows",
         short: "Живой курсор-компаньон для Windows — ходит по экрану, говорит и реагирует.",
         desc: "Cursor Buddy — живой курсор-персонаж для Windows. Он рисует свой курсор поверх окон, ходит, говорит, реагирует на активность и ведёт заметку на рабочем столе.",
-        version: "1.5.0",
+        version: "1.6.0",
         size: "56 МБ",
         category: "Программы",
-        download: "assets/downloads/cursor/CursorBuddy-1.5.0-win64.zip",
+        download: "assets/downloads/cursor/CursorBuddy-1.6.0-win64.zip",
         features: [
             "Компаньон: движение, реплики, вопросы, реакции на окна и бездействие",
             "Заметка на рабочем столе: создание, скрытие, возврат",
