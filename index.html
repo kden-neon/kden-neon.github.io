@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>KDen Neon — Разработка приложений и игр</title>
     <link rel="icon" type="image/png" href="KDen_Neon_Studio_512.png">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com">
+<link rel="preconnect" href="https://databasekdenneonstudio.firebaseapp.com">
     <meta name="description" content="Официальный сайт студии KDen Neon. Приложения и игры для Android в RuStore.">
     <meta name="keywords" content="KDen Neon, разработчик, приложения, игры, RuStore, Галочка, Схемотека, Библия, Boosty, донат">
 
@@ -987,13 +991,13 @@
                 <span>KDen Neon</span>
             </a>
             <div class="nav-links">
-                <a href="#apps">📱 Приложения</a>
-                <a href="#games">🎮 Игры</a>
                 <a href="#pc">🖥 Для ПК</a>
+                <a href="#games">🎮 Игры</a>
+                <a href="#apps">📱 Приложения</a>
                 <a href="mods.html">🧩 Моды</a>
                 <a href="#support">☕ Поддержка</a>
-                <a href="profile.html" class="nav-profile">👤 Профиль</a>
                 <span class="nav-notif" id="nav-notif" title="Уведомления" style="cursor:pointer;">🔔 <span id="nav-notif-count" class="nav-notif-badge" style="display:none;">0</span></span>
+                <a href="profile.html" class="nav-profile">👤 Профиль</a>
             </div>
         </div>
     </nav>
@@ -1205,15 +1209,27 @@
         });
 
         // ===== Админ-редактирование каталога =====
-        const EDITABLE_FIELDS = ['status', 'version', 'proPrice', 'proOldPrice', 'download', 'apk', 'apkSize', 'ruStore', 'size', 'short'];
-        const PRISTINE = new Map();
-        [].concat(APPS, PC_PROJECTS).forEach(function (item) {
-            const copy = {};
-            EDITABLE_FIELDS.forEach(function (k) { copy[k] = item[k]; });
-            PRISTINE.set(item.name, copy);
-        });
+        const EDITABLE_FIELDS = window.__CATALOG_FIELDS || ['status', 'version', 'proPrice', 'proOldPrice', 'download', 'apk', 'apkSize', 'ruStore', 'size', 'short'];
+        const PRISTINE = new Map(Object.entries(window.__CATALOG_BASE || {}));
+        if (!PRISTINE.size) {
+            [].concat(APPS, PC_PROJECTS).forEach(function (item) {
+                const copy = {};
+                EDITABLE_FIELDS.forEach(function (k) { copy[k] = item[k]; });
+                PRISTINE.set(item.name, copy);
+            });
+        }
 
         let catalogOverrides = {};
+
+        function saveCatalogCache() {
+            try {
+                if (Object.keys(catalogOverrides).length) {
+                    localStorage.setItem('kden_catalog', JSON.stringify(catalogOverrides));
+                } else {
+                    localStorage.removeItem('kden_catalog');
+                }
+            } catch (e) {}
+        }
 
         function applyCatalogOverrides() {
             [].concat(APPS, PC_PROJECTS).forEach(function (item) {
@@ -1245,11 +1261,20 @@
                 const snap = await getDoc(doc(db, 'siteConfig', 'catalog'));
                 catalogOverrides = snap.exists() ? (snap.data().items || {}) : {};
             } catch (e) {
-                catalogOverrides = {};
-                console.warn('Настройки сайта не загрузились:', e);
+                // Сеть/правила подвели — оставляем кеш, чтобы не терять цены и статусы
+                try {
+                    catalogOverrides = JSON.parse(localStorage.getItem('kden_catalog') || 'null') || {};
+                } catch (e2) {
+                    catalogOverrides = {};
+                }
+                console.warn('Настройки сайта не загрузились, использую кеш:', e);
+                applyCatalogOverrides();
+                rerenderCatalog();
+                return;
             }
             applyCatalogOverrides();
             rerenderCatalog();
+            saveCatalogCache();
         }
 
         function adminField(labelText, cls, value, type, full) {
@@ -1354,6 +1379,7 @@
                 catalogOverrides = items;
                 applyCatalogOverrides();
                 rerenderCatalog();
+                saveCatalogCache();
                 msg.textContent = 'Сохранено';
                 msg.className = 'admin-msg ok';
                 setTimeout(function () { closeAdminPanel(); msg.textContent = ''; }, 900);
@@ -1371,6 +1397,7 @@
                 catalogOverrides = {};
                 applyCatalogOverrides();
                 rerenderCatalog();
+                saveCatalogCache();
                 openAdminPanel();
                 msg.textContent = 'Сброшено к значениям из data.js';
                 msg.className = 'admin-msg ok';
@@ -1619,7 +1646,7 @@
 
             return '<div class="app-card status-' + item.status + '" data-name="' + item.name + '" ' + clickable + '>' +
                 (item.modsPage ? '<a class="mods-badge" href="' + modsHref(item) + '" onclick="event.stopPropagation()">🧩 Моды</a>' : '') +
-                '<img src="' + item.icon + '" alt="' + item.name + '" class="app-icon-img">' +
+                '<img src="' + item.icon + '" alt="' + item.name + '" class="app-icon-img" loading="lazy" decoding="async">' +
                 '<div class="app-name">' + item.name + '</div>' +
                 '<div class="app-desc">' + item.short + '</div>' +
                 priceBlock(item) +
@@ -1636,6 +1663,38 @@
                 if (el.nodeType === 1) el.style.animationDelay = (i * 0.08) + 's';
             });
         }
+
+        // Кеш настроек применяем ДО первой отрисовки, чтобы не мигали статусы и цены
+        (function applyCachedCatalog() {
+            const FIELDS = ['status', 'version', 'proPrice', 'proOldPrice', 'download', 'apk', 'apkSize', 'ruStore', 'size', 'short'];
+            const base = {};
+            [].concat(APPS, PC_PROJECTS).forEach(function (item) {
+                const copy = {};
+                FIELDS.forEach(function (k) { copy[k] = item[k]; });
+                base[item.name] = copy;
+            });
+            window.__CATALOG_FIELDS = FIELDS;
+            window.__CATALOG_BASE = base;
+
+            let cached = null;
+            try { cached = JSON.parse(localStorage.getItem('kden_catalog') || 'null'); } catch (e) {}
+            if (!cached) return;
+
+            [].concat(APPS, PC_PROJECTS).forEach(function (item) {
+                const o = cached[item.name];
+                if (!o) return;
+                if (o.status) item.status = o.status;
+                if (o.version) item.version = o.version;
+                if (o.proPrice !== undefined) item.proPrice = o.proPrice;
+                if (o.proOldPrice !== undefined) item.proOldPrice = o.proOldPrice;
+                if (o.download !== undefined) item.download = o.download;
+                if (o.apk !== undefined) item.apk = o.apk;
+                if (o.apkSize !== undefined) item.apkSize = o.apkSize;
+                if (o.ruStore !== undefined) item.ruStore = o.ruStore;
+                if (o.size !== undefined) item.size = o.size;
+                if (o.short) item.short = o.short;
+            });
+        })();
 
         renderGrid(APPS_ONLY, 'apps-grid');
         renderGrid(GAMES, 'games-grid');
