@@ -1025,6 +1025,86 @@
         .admin-msg { padding: 0 14px 10px; font-size: 0.85rem; min-height: 1.1em; }
         .admin-msg.ok { color: #34d399; }
         .admin-msg.err { color: #ff6b6b; }
+
+        /* ===== Большой промо-блок с роликом ===== */
+        .promo-hero {
+            margin: 120px 0 10px;
+            padding: 34px clamp(16px, 4vw, 40px) 38px;
+            border-radius: 28px;
+            background:
+                radial-gradient(120% 120% at 15% 0%, rgba(0, 229, 255, 0.14), transparent 55%),
+                radial-gradient(120% 120% at 85% 100%, rgba(168, 85, 247, 0.16), transparent 55%),
+                rgba(12, 16, 22, 0.86);
+            border: 1px solid rgba(0, 229, 255, 0.25);
+            box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+            animation: fadeInDown 0.9s ease;
+        }
+        .promo-kicker {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 15px;
+            border-radius: 999px;
+            background: rgba(0, 229, 255, 0.1);
+            border: 1px solid rgba(0, 229, 255, 0.32);
+            color: #7dd3fc;
+            font-size: 0.78rem;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            text-transform: uppercase;
+        }
+        .promo-title {
+            font-size: clamp(2.2rem, 5vw, 3.6rem);
+            font-weight: 900;
+            line-height: 1.05;
+            margin: 16px 0 10px;
+            background: linear-gradient(90deg, #00e5ff, #a855f7);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .promo-sub {
+            color: #a0aab8;
+            font-size: clamp(1rem, 1.6vw, 1.2rem);
+            line-height: 1.6;
+            max-width: 840px;
+            margin: 0 0 22px;
+        }
+        .promo-video-wrap {
+            border-radius: 20px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: #000;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+        }
+        .promo-video {
+            display: block;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #000;
+        }
+        .promo-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 24px;
+        }
+        .promo-actions .btn {
+            padding: 14px 26px;
+            font-size: 1.02rem;
+        }
+        .promo-actions .btn.owned {
+            background: rgba(74, 222, 128, 0.12);
+            border: 1px solid rgba(74, 222, 128, 0.35);
+            color: #4ade80;
+            box-shadow: none;
+            pointer-events: none;
+        }
+
+        @media (max-width: 700px) {
+            .promo-hero { margin-top: 100px; padding: 24px 16px 28px; border-radius: 20px; }
+            .promo-actions .btn { width: 100%; justify-content: center; }
+        }
     </style>
 </head>
 <body>
@@ -1056,6 +1136,21 @@
     </div>
 
     <div class="container">
+        <!-- Большой промо-блок: Cursor Buddy -->
+        <section class="promo-hero" id="promo-cursor">
+            <div class="promo-kicker">🎬 Новинка · рекламный ролик</div>
+            <div class="promo-title">Cursor Buddy</div>
+            <p class="promo-sub">Живой курсор-компаньон для Windows: ходит по экрану, говорит, реагирует на ваши действия и ведёт заметку на рабочем столе.</p>
+            <div class="promo-video-wrap">
+                <video class="promo-video" src="assets/videos/cursor-promo.mp4" poster="assets/videos/cursor-promo-poster.jpg" controls autoplay muted loop playsinline preload="metadata"></video>
+            </div>
+            <div class="promo-actions">
+                <a class="btn btn-primary" id="promo-download" href="assets/downloads/cursor/CursorBuddy-1.5.0-win64.zip" target="_blank" rel="noopener">⬇️ Скачать</a>
+                <a class="btn btn-ghost" id="promo-pro" href="pro.html?v=14">💳 Pro — 149 ₽</a>
+                <a class="btn btn-ghost" href="#pc">🖥 Подробнее о программе</a>
+            </div>
+        </section>
+
         <!-- Hero -->
         <header>
             <div class="logo-wrap">
@@ -1319,6 +1414,7 @@
             renderGrid(APPS_ONLY, 'apps-grid');
             renderGrid(GAMES, 'games-grid');
             renderPC();
+            if (typeof syncPromoBlock === 'function') syncPromoBlock();
         }
 
         async function loadCatalogOverrides() {
@@ -1793,6 +1889,35 @@
                 renderPC();
             });
         });
+
+        // Промо-блок: ссылка на актуальную сборку и состояние Pro
+        function syncPromoBlock() {
+            const item = PC_PROJECTS.find(function (p) { return p.proAppId === 'cursor-buddy'; });
+            if (!item) return;
+            const dl = document.getElementById('promo-download');
+            if (dl) {
+                if (item.download) {
+                    dl.href = item.download;
+                    dl.style.display = '';
+                    dl.textContent = '⬇️ Скачать' + (item.size ? ' · ' + item.size : '');
+                } else {
+                    dl.style.display = 'none';
+                }
+            }
+            const pro = document.getElementById('promo-pro');
+            if (pro) {
+                if (isProOwned(item)) {
+                    pro.textContent = '✅ Pro оплачен';
+                    pro.removeAttribute('href');
+                    pro.classList.add('owned');
+                } else {
+                    pro.href = item.proPage + '?v=14';
+                    pro.textContent = '💳 Pro — ' + item.proPrice + ' ₽';
+                    pro.classList.remove('owned');
+                }
+            }
+        }
+        syncPromoBlock();
 
         /* ---------- Видеоролики ---------- */
         function renderVideos() {
