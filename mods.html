@@ -60,7 +60,10 @@
             border: 1px solid rgba(255,255,255,0.12);
             background: rgba(22,28,36,0.6); color: #a0aab8;
             font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: all 0.2s;
+            display: inline-flex; align-items: center; gap: 8px;
         }
+        .tab img { width: 20px; height: 20px; border-radius: 6px; object-fit: cover; display: block; }
+        .tab .tab-ico { font-size: 1rem; line-height: 1; }
         .tab:hover { color: #e7ecf3; border-color: rgba(0,229,255,0.4); }
         .tab.active { background: linear-gradient(90deg,#00e5ff,#a855f7); color: #08121a; border-color: transparent; }
 
@@ -276,7 +279,7 @@
         const db = getFirestore(app);
 
         const PC_TARGETS = [
-            { id: "cursor-buddy", name: "Курсор компаньон", type: "Программа" }
+            { id: "cursor-buddy", name: "Cursor Buddy", type: "Программа", icon: "assets/icons/cursor/icon.png" }
         ];
 
         const els = {
@@ -376,13 +379,16 @@
             els.tabs.innerHTML = '';
             const all = document.createElement('button');
             all.className = 'tab' + (currentTarget === 'all' ? ' active' : '');
-            all.textContent = 'Все';
+            all.innerHTML = '<span class="tab-ico" aria-hidden="true">🗂</span><span>Все</span>';
             all.onclick = function () { currentTarget = 'all'; renderTabs(); renderModsList(); };
             els.tabs.appendChild(all);
             PC_TARGETS.forEach(function (t) {
                 const b = document.createElement('button');
                 b.className = 'tab' + (currentTarget === t.id ? ' active' : '');
-                b.textContent = t.name + ' (' + t.type + ')';
+                b.innerHTML = (t.icon
+                    ? '<img src="' + t.icon + '" alt="">'
+                    : '<span class="tab-ico" aria-hidden="true">🧩</span>') +
+                    '<span>' + t.name + ' (' + t.type + ')</span>';
                 b.onclick = function () { currentTarget = t.id; renderTabs(); renderModsList(); };
                 els.tabs.appendChild(b);
             });
