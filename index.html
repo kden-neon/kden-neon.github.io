@@ -1028,9 +1028,10 @@
 
         /* ===== Большой промо-блок с роликом ===== */
         .promo-hero {
-            margin: 120px 0 10px;
-            padding: 34px clamp(16px, 4vw, 40px) 38px;
-            border-radius: 28px;
+            max-width: 920px;
+            margin: 0 auto 30px;
+            padding: 30px clamp(16px, 4vw, 36px) 32px;
+            border-radius: 26px;
             background:
                 radial-gradient(120% 120% at 15% 0%, rgba(0, 229, 255, 0.14), transparent 55%),
                 radial-gradient(120% 120% at 85% 100%, rgba(168, 85, 247, 0.16), transparent 55%),
@@ -1054,7 +1055,7 @@
             text-transform: uppercase;
         }
         .promo-title {
-            font-size: clamp(2.2rem, 5vw, 3.6rem);
+            font-size: clamp(2.1rem, 4.6vw, 3.2rem);
             font-weight: 900;
             line-height: 1.05;
             margin: 16px 0 10px;
@@ -1102,7 +1103,7 @@
         }
 
         @media (max-width: 700px) {
-            .promo-hero { margin-top: 100px; padding: 24px 16px 28px; border-radius: 20px; }
+            .promo-hero { margin: 0 auto 24px; padding: 22px 16px 24px; border-radius: 20px; }
             .promo-actions .btn { width: 100%; justify-content: center; }
         }
     </style>
@@ -1136,6 +1137,19 @@
     </div>
 
     <div class="container">
+        <!-- Hero -->
+        <header>
+            <div class="logo-wrap">
+                <img src="KDen_Neon_Studio_512.png" alt="Логотип KDen Neon" class="logo-img">
+            </div>
+            <h1>KDen Neon</h1>
+            <p class="subtitle">Свет из кода • Разработка мобильных приложений и игр для Android</p>
+            <div class="hero-cta">
+                <a href="#apps" class="btn btn-primary">📱 Смотреть приложения</a>
+                <a href="#games" class="btn btn-ghost">🎮 Игры</a>
+            </div>
+        </header>
+
         <!-- Большой промо-блок: Cursor Buddy -->
         <section class="promo-hero" id="promo-cursor">
             <div class="promo-kicker">🎬 Новинка · рекламный ролик</div>
@@ -1150,19 +1164,6 @@
                 <a class="btn btn-ghost" href="#pc">🖥 Подробнее о программе</a>
             </div>
         </section>
-
-        <!-- Hero -->
-        <header>
-            <div class="logo-wrap">
-                <img src="KDen_Neon_Studio_512.png" alt="Логотип KDen Neon" class="logo-img">
-            </div>
-            <h1>KDen Neon</h1>
-            <p class="subtitle">Свет из кода • Разработка мобильных приложений и игр для Android</p>
-            <div class="hero-cta">
-                <a href="#apps" class="btn btn-primary">📱 Смотреть приложения</a>
-                <a href="#games" class="btn btn-ghost">🎮 Игры</a>
-            </div>
-        </header>
 
         <!-- Видеоролики -->
         <section class="section" id="videos">
