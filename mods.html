@@ -177,8 +177,10 @@
                 <select id="mod-target"></select>
                 <label>Название мода</label>
                 <input type="text" id="mod-title" placeholder="Например: Дополнительные темы" autocomplete="off">
-                <label>Версия</label>
+                <label>Версия мода</label>
                 <input type="text" id="mod-version" placeholder="Например: 1.0" autocomplete="off">
+                <label>Поддерживаемая версия программы</label>
+                <input type="text" id="mod-appversion" placeholder="Например: 1.0.0 (пусто — подходит для всех)" autocomplete="off">
                 <label>Описание</label>
                 <textarea id="mod-desc" placeholder="Что делает мод, как установить..."></textarea>
                 <label>Ссылка на файл мода (Google Диск, Облако Mail и т.п.)</label>
@@ -481,7 +483,7 @@
                     row.className = 'queue-item';
                     row.innerHTML =
                         '<div class="q-title">' + escHtml(m.title) + ' <span class="status-pill ' + stCls + '">' + stTxt + '</span></div>' +
-                        '<div class="q-meta">' + (m.version ? 'v' + escHtml(m.version) : '') + ' · ' + escHtml(m.target || '') + (date ? ' · ' + date : '') + '</div>' +
+                        '<div class="q-meta">' + versionsLine(m) + (m.target ? ' · ' + escHtml(m.target) : '') + (date ? ' · ' + date : '') + '</div>' +
                         '<div class="q-meta">' + escHtml(m.desc || '') + '</div>' +
                         reasonBlock +
                         '<div class="q-btns"><button class="btn btn-sm btn-outline" onclick="window.__deleteMyMod(\'' + m.id + '\')">🗑 Удалить</button></div>';
@@ -525,6 +527,14 @@
                 .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         }
 
+        // «v1.0 · для версии 1.0.0» — версия мода и поддерживаемая версия программы
+        function versionsLine(m) {
+            const parts = [];
+            if (m.version) parts.push('v' + escHtml(m.version));
+            if (m.appVersion) parts.push('для версии ' + escHtml(m.appVersion));
+            return parts.join(' · ');
+        }
+
         function modMatchesSearch(m) {
             if (!searchTerm) return true;
             const q = searchTerm.toLowerCase();
@@ -559,7 +569,7 @@
                 return '<div class="mod-card" data-author-uid="' + escHtml(m.authorId || '') + '">' +
                     '<div style="flex:1">' +
                     '<div class="mod-title">' + escHtml(m.title) + '</div>' +
-                    '<div class="mod-meta">' + (m.version ? 'v' + escHtml(m.version) : '') + '</div>' +
+                    '<div class="mod-meta">' + versionsLine(m) + '</div>' +
                     '<div class="mod-desc">' + escHtml(m.desc) + '</div>' +
                     authorLine +
                     '</div>' +
@@ -754,6 +764,7 @@
             const title = document.getElementById('mod-title').value.trim();
             const desc = document.getElementById('mod-desc').value.trim();
             const version = document.getElementById('mod-version').value.trim();
+            const appVersion = document.getElementById('mod-appversion').value.trim();
             const target = els.modTarget.value;
             const fileUrl = document.getElementById('mod-file').value.trim();
             const agree = document.getElementById('agree-rules').checked;
@@ -772,7 +783,7 @@
             document.getElementById('submit-mod').disabled = true;
             try {
                 await addDoc(collection(db, 'mod_queue'), {
-                    title, desc, version, target, fileUrl,
+                    title, desc, version, appVersion, target, fileUrl,
                     authorId: currentUser.uid,
                     authorName: myName || currentUser.displayName || currentUser.email,
                     authorEmail: currentUser.email,
@@ -782,6 +793,7 @@
                 info.textContent = 'Мод отправлен на модерацию!';
                 els.addForm.style.display = 'none';
                 document.getElementById('mod-file').value = '';
+                document.getElementById('mod-appversion').value = '';
                 // Показываем автору его моды со статусом «На проверке»
                 els.myModsPanel.style.display = 'block';
                 els.myModsPanel.classList.remove('hidden');
@@ -996,7 +1008,7 @@
                     row.innerHTML =
                         '<div class="q-title">' + escHtml(m.title) + '</div>' +
                         '<div class="q-meta">Автор: ' + escHtml(authorName) + ' (' + escHtml(m.authorEmail || '?') + ')</div>' +
-                        '<div class="q-meta">' + (m.version ? 'v' + escHtml(m.version) : '') + ' · ' + escHtml(m.target || '') + '</div>' +
+                        '<div class="q-meta">' + versionsLine(m) + (m.target ? ' · ' + escHtml(m.target) : '') + '</div>' +
                         '<div class="q-meta">' + escHtml(m.desc || '') + '</div>' +
                         '<div class="q-btns">' +
                         (safeFile ? '<a class="btn btn-sm" href="' + safeFile + '" target="_blank" rel="noopener noreferrer">⬇ Скачать файл</a>' : '<span class="q-meta">Нет ссылки</span>') +
@@ -1011,7 +1023,7 @@
                     const m = snap.data();
                     await updateDoc(ref, { status: 'approved' });
                     await addDoc(collection(db, 'mods'), {
-                        title: m.title, desc: m.desc, version: m.version,
+                        title: m.title, desc: m.desc, version: m.version, appVersion: m.appVersion || '',
                         target: m.target, fileUrl: m.fileUrl,
                         authorId: m.authorId, authorName: m.authorName,
                         createdAt: Date.now(), downloads: 0
